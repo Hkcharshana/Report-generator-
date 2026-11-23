@@ -554,6 +554,22 @@ function collect() {
     data.serology_hcv = $('#serology_hcv')?.value || 'Negative';
     data.serology_vdrl = $('#serology_vdrl')?.value || 'Non Reactive';
     data.serology_syphilis = $('#serology_syphilis')?.value || 'Negative';
+    // UFR values from Type 10B dedicated inputs
+    data.ufr_colour = $('#type10b_ufr_colour')?.value.trim() || $('#ufr_colour')?.value.trim() || 'Pale Yellow';
+    data.ufr_appearance = $('#type10b_ufr_appearance')?.value.trim() || $('#ufr_appearance')?.value.trim() || 'Clear';
+    data.ufr_specific_gravity = $('#type10b_ufr_specific_gravity')?.value.trim() || $('#ufr_specific_gravity')?.value.trim() || getRandomSG();
+    data.ufr_ph = $('#type10b_ufr_ph')?.value.trim() || $('#ufr_ph')?.value.trim() || '6.0';
+    data.ufr_glucose = $('#type10b_ufr_glucose')?.value.trim() || $('#ufr_glucose')?.value.trim() || 'Nil';
+    data.ufr_protein = $('#type10b_ufr_protein')?.value.trim() || $('#ufr_protein')?.value.trim() || 'Nil';
+    data.ufr_ketone = $('#type10b_ufr_ketone')?.value.trim() || $('#ufr_ketone')?.value.trim() || 'Nil';
+    data.ufr_bilirubin = $('#type10b_ufr_bilirubin')?.value.trim() || $('#ufr_bilirubin')?.value.trim() || 'Nil';
+    data.ufr_urobilinogen = $('#type10b_ufr_urobilinogen')?.value.trim() || $('#ufr_urobilinogen')?.value.trim() || '+ Normal';
+    data.ufr_pus_cells = $('#type10b_ufr_pus_cells')?.value.trim() || $('#ufr_pus_cells')?.value.trim() || '+ 01 - 02 /hpf';
+    data.ufr_red_cells = $('#type10b_ufr_red_cells')?.value.trim() || $('#ufr_red_cells')?.value.trim() || 'Nil';
+    data.ufr_epithelial_cells = $('#type10b_ufr_epithelial_cells')?.value.trim() || $('#ufr_epithelial_cells')?.value.trim() || '+  A Few   /hpf';
+    data.ufr_organisms = $('#type10b_ufr_organisms')?.value.trim() || $('#ufr_organisms')?.value.trim() || 'Nil';
+    data.ufr_crystals = $('#type10b_ufr_crystals')?.value.trim() || $('#ufr_crystals')?.value.trim() || 'Nil';
+    data.ufr_casts = $('#type10b_ufr_casts')?.value.trim() || $('#ufr_casts')?.value.trim() || 'Nil';
   }
       
   if (data.test_name === 'Shipping' || data.report_type === 'Shipping') {
@@ -1230,6 +1246,8 @@ function updateTest() {
     if ($('#type10bDesc')) $('#type10bDesc').textContent = hasUrineDrug
       ? 'Auto-generates 5-sheet Excel report: Gonorrhea, Urine Full Report, Differential Count, Serology, and Urine Drug Screening (12 Drugs).'
       : 'Auto-generates 4-sheet Excel report: Gonorrhea, Urine Full Report, Differential Count, and Serology.';
+    // Auto-fill random Specific Gravity for Type 10B UFR sheet
+    if ($('#type10b_ufr_specific_gravity')) $('#type10b_ufr_specific_gravity').value = getRandomSG();
   }
 
   const showDrugInputs = isUrineDrugOnly || (isType10B && hasUrineDrug);
@@ -3044,11 +3062,31 @@ $('#resetType10bBtn')?.addEventListener('click', () => {
   if ($('#type10b_diff_monocyte')) $('#type10b_diff_monocyte').value = '06';
   if ($('#type10b_diff_eosinophil')) $('#type10b_diff_eosinophil').value = '03';
   if ($('#type10b_diff_basophil')) $('#type10b_diff_basophil').value = '00';
+  // Reset UFR defaults
+  if ($('#type10b_ufr_colour')) $('#type10b_ufr_colour').value = 'Pale Yellow';
+  if ($('#type10b_ufr_appearance')) $('#type10b_ufr_appearance').value = 'Clear';
+  if ($('#type10b_ufr_specific_gravity')) $('#type10b_ufr_specific_gravity').value = getRandomSG();
+  if ($('#type10b_ufr_ph')) $('#type10b_ufr_ph').value = '6.0';
+  if ($('#type10b_ufr_glucose')) $('#type10b_ufr_glucose').value = 'Nil';
+  if ($('#type10b_ufr_protein')) $('#type10b_ufr_protein').value = 'Nil';
+  if ($('#type10b_ufr_ketone')) $('#type10b_ufr_ketone').value = 'Nil';
+  if ($('#type10b_ufr_bilirubin')) $('#type10b_ufr_bilirubin').value = 'Nil';
+  if ($('#type10b_ufr_urobilinogen')) $('#type10b_ufr_urobilinogen').value = '+ Normal';
+  if ($('#type10b_ufr_pus_cells')) $('#type10b_ufr_pus_cells').value = '+ 01 - 02 /hpf';
+  if ($('#type10b_ufr_red_cells')) $('#type10b_ufr_red_cells').value = 'Nil';
+  if ($('#type10b_ufr_epithelial_cells')) $('#type10b_ufr_epithelial_cells').value = '+  A Few   /hpf';
+  if ($('#type10b_ufr_organisms')) $('#type10b_ufr_organisms').value = 'Nil';
+  if ($('#type10b_ufr_crystals')) $('#type10b_ufr_crystals').value = 'Nil';
+  if ($('#type10b_ufr_casts')) $('#type10b_ufr_casts').value = 'Nil';
   updatePreview();
-  toast('Differential count reset to defaults');
+  toast('Type 10B reset to defaults');
 });
 
-['type10b_diff_neutrophil', 'type10b_diff_lymphocyte', 'type10b_diff_monocyte', 'type10b_diff_eosinophil', 'type10b_diff_basophil'].forEach(id => {
+['type10b_diff_neutrophil', 'type10b_diff_lymphocyte', 'type10b_diff_monocyte', 'type10b_diff_eosinophil', 'type10b_diff_basophil',
+ 'type10b_ufr_colour','type10b_ufr_appearance','type10b_ufr_specific_gravity','type10b_ufr_ph',
+ 'type10b_ufr_glucose','type10b_ufr_protein','type10b_ufr_ketone','type10b_ufr_bilirubin','type10b_ufr_urobilinogen',
+ 'type10b_ufr_pus_cells','type10b_ufr_red_cells','type10b_ufr_epithelial_cells','type10b_ufr_organisms','type10b_ufr_crystals','type10b_ufr_casts'
+].forEach(id => {
   $(`#${id}`)?.addEventListener('input', () => updatePreview());
 });
 
