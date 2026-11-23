@@ -4978,7 +4978,7 @@ app.post('/api/export/excel', async (req, res) => {
                 const targetCell = ws.getCell(r, targetCol);
                 targetCell.value = resVal;
                 targetCell.font = {
-                  ...(targetCell.font || {}),
+                  name: 'Arial', size: 10,
                   bold: isPos,
                   color: isPos ? { argb: 'FFDC2626' } : { argb: 'FF000000' }
                 };
@@ -5562,7 +5562,7 @@ app.post('/api/export/excel', async (req, res) => {
             const targetCell = ws.getCell(r, targetCol);
             targetCell.value = resVal;
             targetCell.font = {
-              ...(targetCell.font || {}),
+              name: 'Arial', size: 10,
               bold: isPos,
               color: isPos ? { argb: 'FFDC2626' } : { argb: 'FF000000' }
             };
