@@ -15,6 +15,8 @@
     agency: clean(p.agency_name||p.agency),
     agency_name: clean(p.agency_name||p.agency),
     country_name: clean(p.country_name||p.country),
+    medical_type: clean(p.medical_type_name||p.medical_type||p.package_name),
+    medical_type_name: clean(p.medical_type_name||p.medical_type||p.package_name),
     medical_date: clean(p.reg_date||p.medical_date),
     reg_date: clean(p.reg_date||p.medical_date),
     specimen: 'Blood',

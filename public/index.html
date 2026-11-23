@@ -278,6 +278,10 @@
             <label>Referred By</label>
             <strong data-show="agency">—</strong>
           </div>
+          <div>
+            <label>Medical Type</label>
+            <strong data-show="medical_type" style="color:#0d9488; font-weight:700;">—</strong>
+          </div>
           <div id="patientDateSummaryBox">
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <label>Date </label>
@@ -325,6 +329,8 @@
         <input type="hidden" name="age">
         <input type="hidden" name="gender">
         <input type="hidden" name="agency">
+        <input type="hidden" name="medical_type">
+        <input type="hidden" name="medical_type_name">
         <input type="hidden" name="medical_date">
         <input type="hidden" name="specimen">
         <input type="hidden" name="report_time">
@@ -615,7 +621,7 @@
                     <thead>
                       <tr>
                         <th>Week since LMP*</th>
-                        <th>Total ?-HCG Level [mIU/mL]</th>
+                        <th>Total β-HCG Level [mIU/mL]</th>
                       </tr>
                     </thead>
                     <tbody>

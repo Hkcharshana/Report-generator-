@@ -160,6 +160,10 @@
       "enabled": true,
       "category": "Hematology"
     },
+    "Total β - HCG Concentration": {
+      "enabled": true,
+      "category": "Hormones / FIA"
+    },
     "Total ? - HCG Concentration": {
       "enabled": true,
       "category": "Hormones / FIA"
@@ -234,6 +238,114 @@
     }
   },
   "auditLog": [
+    {
+      "id": "mwsu7vi2789b3664",
+      "timestamp": "2026-11-23T05:40:53.690Z",
+      "action": "EXPORT_EXCEL",
+      "test_name": "Total β - HCG Concentration",
+      "ref_no": "00004314",
+      "passport_no": "P0894565",
+      "patient_name": "Ms. J. Jeyappriya",
+      "username": "Chathura",
+      "status": "SUCCESS",
+      "ip": "::1"
+    },
+    {
+      "id": "mwsu7p2y810c335f",
+      "timestamp": "2026-11-23T05:40:45.370Z",
+      "action": "EXPORT_PDF",
+      "test_name": "Total β - HCG Concentration",
+      "ref_no": "00004314",
+      "passport_no": "P0894565",
+      "patient_name": "Ms. J. Jeyappriya",
+      "username": "Chathura",
+      "status": "SUCCESS",
+      "ip": "::1"
+    },
+    {
+      "id": "mwsu7apmd26a8069",
+      "timestamp": "2026-11-23T05:40:26.746Z",
+      "action": "EXPORT_PDF",
+      "test_name": "Total β - HCG Concentration",
+      "ref_no": "00004314",
+      "passport_no": "P0894565",
+      "patient_name": "Ms. J. Jeyappriya",
+      "username": "Chathura",
+      "status": "SUCCESS",
+      "ip": "::1"
+    },
+    {
+      "id": "mwstqkmt93f6190e",
+      "timestamp": "2026-11-23T05:27:26.453Z",
+      "action": "EXPORT_EXCEL",
+      "test_name": "Type 10 B",
+      "ref_no": "05567",
+      "passport_no": "N11050413",
+      "patient_name": "Mr. R.P.I. Namal",
+      "username": "chathura",
+      "status": "SUCCESS",
+      "ip": "::1"
+    },
+    {
+      "id": "mwstmjdlde436249",
+      "timestamp": "2026-11-23T05:24:18.202Z",
+      "action": "EXPORT_PDF",
+      "test_name": "BETA H.C.G.",
+      "ref_no": "00004314",
+      "passport_no": "P0894565",
+      "patient_name": "Ms. J. Jeyappriya",
+      "username": "chathura",
+      "status": "SUCCESS",
+      "ip": "::1"
+    },
+    {
+      "id": "mwste45002381ec1",
+      "timestamp": "2026-11-23T05:17:45.204Z",
+      "action": "EXPORT_EXCEL",
+      "test_name": "Type 10 B",
+      "ref_no": "05560",
+      "passport_no": "P0246325",
+      "patient_name": "Mr. D.R.S.P.K. Ranathunga",
+      "username": "chathura",
+      "status": "SUCCESS",
+      "ip": "::1"
+    },
+    {
+      "id": "mwstcp7nb28ede4c",
+      "timestamp": "2026-11-23T05:16:39.203Z",
+      "action": "EXPORT_EXCEL",
+      "test_name": "Type 10 B",
+      "ref_no": "05558",
+      "passport_no": "N11095076",
+      "patient_name": "Mr. B.J.T.C. Jayasinghe",
+      "username": "chathura",
+      "status": "SUCCESS",
+      "ip": "::1"
+    },
+    {
+      "id": "mwst5t6a4cc34911",
+      "timestamp": "2026-11-23T05:11:17.746Z",
+      "action": "EXPORT_PDF",
+      "test_name": "BETA H.C.G.",
+      "ref_no": "00004312",
+      "passport_no": "N9047248",
+      "patient_name": "Ms. I.A.L. Nihara",
+      "username": "chathura",
+      "status": "SUCCESS",
+      "ip": "::1"
+    },
+    {
+      "id": "mwst4kmi5af25833",
+      "timestamp": "2026-11-23T05:10:20.025Z",
+      "action": "EXPORT_PDF",
+      "test_name": "BETA H.C.G.",
+      "ref_no": "00004313",
+      "passport_no": "N9302974",
+      "patient_name": "Ms. U.G.A. Sathsarani",
+      "username": "chathura",
+      "status": "SUCCESS",
+      "ip": "::1"
+    },
     {
       "id": "mwq4vw4233bf39dc",
       "timestamp": "2026-11-21T08:16:11.858Z",
@@ -3123,114 +3235,6 @@
       "passport_no": "N9347691",
       "patient_name": "Mr. A.K.Famees",
       "username": "-",
-      "status": "SUCCESS",
-      "ip": "127.0.0.1"
-    },
-    {
-      "id": "mwbstid221f818ac",
-      "timestamp": "2026-11-11T07:29:38.870Z",
-      "action": "EXPORT_PDF",
-      "test_name": "Urine Drug Screening",
-      "ref_no": "5137",
-      "passport_no": "N9347691",
-      "patient_name": "Mr. A.K.Famees",
-      "username": "-",
-      "status": "SUCCESS",
-      "ip": "127.0.0.1"
-    },
-    {
-      "id": "mwbstg4oc7cd7ff3",
-      "timestamp": "2026-11-11T07:29:35.976Z",
-      "action": "EXPORT_EXCEL",
-      "test_name": "Urine Drug Screening",
-      "ref_no": "5137",
-      "passport_no": "N9347691",
-      "patient_name": "Mr. A.K.Famees",
-      "username": "-",
-      "status": "SUCCESS",
-      "ip": "127.0.0.1"
-    },
-    {
-      "id": "mwbst0tne6ae3b94",
-      "timestamp": "2026-11-11T07:29:16.139Z",
-      "action": "EXPORT_EXCEL",
-      "test_name": "Urine Drug Screening",
-      "ref_no": "00040925",
-      "passport_no": "P0506042",
-      "patient_name": "Mr. D.C.L. Dharmakeerthi",
-      "username": "-",
-      "status": "SUCCESS",
-      "ip": "127.0.0.1"
-    },
-    {
-      "id": "mwbsrohn79e93832",
-      "timestamp": "2026-11-11T07:28:13.500Z",
-      "action": "EXPORT_PDF",
-      "test_name": "Urine Drug Screening",
-      "ref_no": "00040925",
-      "passport_no": "P0506042",
-      "patient_name": "Mr. D.C.L. Dharmakeerthi",
-      "username": "-",
-      "status": "SUCCESS",
-      "ip": "127.0.0.1"
-    },
-    {
-      "id": "mwbsps9o81cade11",
-      "timestamp": "2026-11-11T07:26:45.084Z",
-      "action": "ADMIN_LOGIN",
-      "test_name": "-",
-      "ref_no": "-",
-      "passport_no": "-",
-      "patient_name": "-",
-      "username": "Chathura",
-      "status": "SUCCESS",
-      "ip": "127.0.0.1"
-    },
-    {
-      "id": "mwbsluh61676d0aa",
-      "timestamp": "2026-11-11T07:23:41.322Z",
-      "action": "EXPORT_PDF",
-      "test_name": "Urine Drug Screening",
-      "ref_no": "5137",
-      "passport_no": "N9347691",
-      "patient_name": "Mr.A.K.Famees",
-      "username": "-",
-      "status": "SUCCESS",
-      "ip": "127.0.0.1"
-    },
-    {
-      "id": "mwbsl6pv87fd0e07",
-      "timestamp": "2026-11-11T07:23:10.532Z",
-      "action": "EXPORT_EXCEL",
-      "test_name": "Urine Drug Screening",
-      "ref_no": "5137",
-      "passport_no": "N9347691",
-      "patient_name": "Mr.A.K.Famees",
-      "username": "-",
-      "status": "SUCCESS",
-      "ip": "127.0.0.1"
-    },
-    {
-      "id": "mwbs4e2qbde065a8",
-      "timestamp": "2026-11-11T07:10:06.914Z",
-      "action": "EXPORT_EXCEL",
-      "test_name": "Type 10 B",
-      "ref_no": "05360",
-      "passport_no": "N10311192",
-      "patient_name": "Mr. W.D. Saman",
-      "username": "-",
-      "status": "SUCCESS",
-      "ip": "127.0.0.1"
-    },
-    {
-      "id": "mwbs11vv2ac1af1e",
-      "timestamp": "2026-11-11T07:07:31.147Z",
-      "action": "ADMIN_LOGIN",
-      "test_name": "-",
-      "ref_no": "-",
-      "passport_no": "-",
-      "patient_name": "-",
-      "username": "Chathura",
       "status": "SUCCESS",
       "ip": "127.0.0.1"
     }

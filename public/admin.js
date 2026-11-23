@@ -581,12 +581,16 @@ function renderTestPermissions(permissions) {
   const categories = {};
   let total = 0;
   let active = 0;
+  const seenNorm = new Set();
 
   Object.entries(permissions).forEach(([name, spec]) => {
+    const normKey = name.replace(/[\u03B2\?]/g, 'β');
+    if (seenNorm.has(normKey)) return;
+    seenNorm.add(normKey);
     const cat = spec.category || 'General Tests';
     if (!categories[cat]) categories[cat] = [];
     const isEnabled = spec.enabled !== false;
-    categories[cat].push({ name, enabled: isEnabled });
+    categories[cat].push({ name: normKey, enabled: isEnabled });
     total++;
     if (isEnabled) active++;
   });
@@ -962,6 +966,10 @@ async function saveSecurityPolicy(silent = false) {
       updatedTestPermissions[name].enabled = input.checked;
     } else {
       updatedTestPermissions[name] = { enabled: input.checked, category: 'General' };
+    }
+    if (name === 'Total β - HCG Concentration' || name === 'Total ? - HCG Concentration') {
+      if (updatedTestPermissions['Total β - HCG Concentration']) updatedTestPermissions['Total β - HCG Concentration'].enabled = input.checked;
+      if (updatedTestPermissions['Total ? - HCG Concentration']) updatedTestPermissions['Total ? - HCG Concentration'].enabled = input.checked;
     }
   });
 

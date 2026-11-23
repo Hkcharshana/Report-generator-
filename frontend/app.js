@@ -700,7 +700,7 @@ function renderExtraPatientDetails(record) {
     ['Marital Status', record.marital_status],
     ['Agency', record.agency_name || record.agency],
     ['Medical Date', reportDate(record.medical_date || record.reg_date)],
-    ['Medical Type', record.medical_type_name],
+    ['Medical Type', record.medical_type_name || record.medical_type || record.package_name],
     ['Country', record.country_name || record.country],
     ['Position', record.position],
     ['Telephone', record.telephone],
@@ -814,9 +814,11 @@ function autoSelectLabTest(record) {
 function formatMrdDisplay(ref, rawRef) {
   const r = String(rawRef || ref || '').trim();
   if (!r) return '—';
-  if (/^[A-Za-z]{3,4}\s*[\/_]/i.test(r)) return r;
+  if (/^MRD26\//i.test(r)) return r;
+  if (/^MRD\//i.test(r)) return r.replace(/^MRD\//i, 'MRD26/');
+  if (/^[A-Za-z]{3,4}\s*(?:2\d)?[\/_]/i.test(r)) return r;
   const clean = cleanRefNo(r) || r;
-  return `MRD/${clean}`;
+  return `MRD26/${clean}`;
 }
 
 
@@ -899,7 +901,9 @@ function setPatient(record) {
     ref_no: cleanedRef || record.ref_no || '',
     gender: record.gender || '',
     agency: record.agency_name || record.agency || '',
-    specimen: record.specimen || 'Blood'
+    specimen: record.specimen || 'Blood',
+    medical_type: record.medical_type_name || record.medical_type || record.package_name || '',
+    medical_type_name: record.medical_type_name || record.medical_type || record.package_name || ''
   };
 
   Object.entries(normalized).forEach(([k, v]) => setValue(k, v));
@@ -930,12 +934,132 @@ function setPatient(record) {
   // highlight removed
 }
 
+function isChoiceToday(dateStr) {
+  if (!dateStr) return false;
+  const s = String(dateStr).trim();
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const todayISO = `${y}-${m}-${d}`;
+
+  if (s.startsWith(todayISO)) return true;
+
+  const dmyMatch = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (dmyMatch) {
+    const day = String(dmyMatch[1]).padStart(2, '0');
+    const month = String(dmyMatch[2]).padStart(2, '0');
+    const year = dmyMatch[3];
+    if (`${year}-${month}-${day}` === todayISO) return true;
+  }
+
+  try {
+    const parsed = new Date(s);
+    if (!isNaN(parsed.getTime())) {
+      const py = parsed.getFullYear();
+      const pm = String(parsed.getMonth() + 1).padStart(2, '0');
+      const pd = String(parsed.getDate()).padStart(2, '0');
+      if (`${py}-${pm}-${pd}` === todayISO) return true;
+    }
+  } catch {}
+
+  return false;
+}
+
 function showChoices(records) {
   const box = $('#liveChoices');
-  box.innerHTML = '<label class="choice-label">Multiple patients found — select the correct reference</label><div class="choice-row"><select id="liveChoice">' +
-    records.map((r, i) => `<option value="${i}">${r.ref_no || 'No Ref'} • ${r.fname || ''} ${r.lname || ''} • ${r.passport_no || ''} • ${r.medical_date || r.reg_date || ''}</option>`).join('') +
-    '</select><button class="btn primary" id="useLiveChoice">Use selected</button></div>';
+  if (!box || !Array.isArray(records) || records.length === 0) return;
+
+  // Find if any record is from today
+  let todayIdx = -1;
+  records.forEach((r, idx) => {
+    if (todayIdx === -1 && isChoiceToday(r.medical_date || r.reg_date)) {
+      todayIdx = idx;
+    }
+  });
+
+  const optionsHtml = records.map((r, i) => {
+    const rawRef = String(r.raw_ref_no || r.ref_no || '').trim();
+    const clean = cleanRefNo(rawRef || r.ref_no) || rawRef;
+    const refDisplay = (/^MRD26\//i.test(rawRef)) ? rawRef : `MRD26/${clean}`;
+
+    const mType = r.medical_type_name || r.medical_type || '';
+    const mTag = mType ? ` • [${mType}]` : '';
+    const dateStr = r.medical_date || r.reg_date || '';
+    const isToday = isChoiceToday(dateStr);
+
+    const todayTag = isToday ? '⭐ [TODAY] ' : '';
+    const todaySuffix = isToday ? ' 🟢 (TODAY)' : '';
+    const optionStyle = isToday ? 'style="background:#dcfce7; color:#15803d; font-weight:700;"' : '';
+    const isSelected = (todayIdx !== -1 ? (i === todayIdx) : (i === 0)) ? 'selected' : '';
+
+    return `<option value="${i}" ${isSelected} ${optionStyle}>${todayTag}${refDisplay} • ${r.fname || ''} ${r.lname || ''} • ${r.passport_no || ''}${mTag} • ${dateStr}${todaySuffix}</option>`;
+  }).join('');
+
+  let noticeHtml = '';
+  if (todayIdx !== -1) {
+    const tr = records[todayIdx];
+    const tRef = (/^MRD26\//i.test(tr.raw_ref_no || tr.ref_no)) ? (tr.raw_ref_no || tr.ref_no) : `MRD26/${cleanRefNo(tr.raw_ref_no || tr.ref_no) || tr.ref_no}`;
+    noticeHtml = `
+      <div id="choiceTodayBadge" style="margin-top:10px; display:flex; align-items:center; gap:8px; background:linear-gradient(135deg, #f0fdf4, #dcfce7); border:1.5px solid #86efac; border-radius:8px; padding:7px 12px; font-size:12px; color:#166534;">
+        <span style="font-size:15px;">🟢</span>
+        <div>
+          <strong style="color:#15803d;">Today's Medical Found:</strong>
+          <span style="font-weight:700; color:#047857; margin-left:4px;">${tRef} • ${tr.fname || ''} ${tr.lname || ''}</span>
+          <span style="display:inline-block; margin-left:8px; background:#059669; color:#fff; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:12px;">Auto-Selected</span>
+        </div>
+      </div>
+    `;
+  }
+
+  box.innerHTML = `
+    <label class="choice-label" style="display:flex; justify-content:space-between; align-items:center;">
+      <span>Multiple patients found — select the correct reference</span>
+      ${todayIdx !== -1 ? '<span style="color:#059669; font-weight:700; font-size:11.5px;">✓ Today\'s medical highlighted</span>' : ''}
+    </label>
+    <div class="choice-row">
+      <select id="liveChoice" style="font-family:monospace, sans-serif; font-size:12.5px; font-weight:600;">
+        ${optionsHtml}
+      </select>
+      <button class="btn primary" id="useLiveChoice">Use selected</button>
+    </div>
+    ${noticeHtml}
+  `;
   box.hidden = false;
+
+  const selectEl = $('#liveChoice');
+  if (selectEl) {
+    selectEl.onchange = () => {
+      const selectedRec = records[Number(selectEl.value)];
+      const badge = $('#choiceTodayBadge');
+      if (badge && selectedRec) {
+        const isSelToday = isChoiceToday(selectedRec.medical_date || selectedRec.reg_date);
+        const sRef = (/^MRD26\//i.test(selectedRec.raw_ref_no || selectedRec.ref_no)) ? (selectedRec.raw_ref_no || selectedRec.ref_no) : `MRD26/${cleanRefNo(selectedRec.raw_ref_no || selectedRec.ref_no) || selectedRec.ref_no}`;
+        if (isSelToday) {
+          badge.style.background = 'linear-gradient(135deg, #f0fdf4, #dcfce7)';
+          badge.style.borderColor = '#86efac';
+          badge.innerHTML = `
+            <span style="font-size:15px;">🟢</span>
+            <div>
+              <strong style="color:#15803d;">Today's Medical Record Selected:</strong>
+              <span style="font-weight:700; color:#047857; margin-left:4px;">${sRef} • ${selectedRec.fname || ''} ${selectedRec.lname || ''}</span>
+            </div>
+          `;
+        } else {
+          badge.style.background = '#fffbeb';
+          badge.style.borderColor = '#fcd34d';
+          badge.innerHTML = `
+            <span style="font-size:15px;">⚠️</span>
+            <div>
+              <strong style="color:#b45309;">Past Medical Record Selected:</strong>
+              <span style="font-weight:700; color:#92400e; margin-left:4px;">${sRef} • Date: ${selectedRec.medical_date || selectedRec.reg_date || 'Past'}</span>
+            </div>
+          `;
+        }
+      }
+    };
+  }
+
   $('#useLiveChoice').onclick = () => setPatient(records[Number($('#liveChoice').value)]);
 }
 
@@ -1899,11 +2023,11 @@ function updatePreview() {
       ${_hasRc3 ? '<tr><td></td><td><b>[Repeated and Confirmed]</b></td><td>Upto 34 iu/l (Women)</td></tr>' : ''}
     `;
     refs.innerHTML = '';
-  } else if (data.test_name === 'Total ? - HCG Concentration') {
+  } else if (data.test_name === 'Total β - HCG Concentration' || data.test_name === 'Total ? - HCG Concentration' || (data.test_name && data.test_name.includes('HCG') && data.test_name.includes('Concentration'))) {
     if (refHead) refHead.hidden = true;
     const conc = data.beta_hcg_conc || '< 5.00';
     const status = data.beta_hcg_status || 'Negative';
-    const comment = data.beta_hcg_comment || 'Total ? - HCG Level <5.00 - Negative for Pregnancy';
+    const comment = data.beta_hcg_comment || 'Total β - HCG Level <5.00 - Negative for Pregnancy';
 
     body.innerHTML = `
       <tr>
@@ -1912,7 +2036,7 @@ function updatePreview() {
         <th style="font-weight:bold; border-bottom:1px solid #333; padding-bottom:6px;">Units</th>
       </tr>
       <tr>
-        <td style="font-weight:bold; padding-top:12px;">Total ? - HCG Concentration</td>
+        <td style="font-weight:bold; padding-top:12px;">Total β - HCG Concentration</td>
         <td style="font-weight:bold; padding-top:12px;">${conc}</td>
         <td style="font-weight:bold; padding-top:12px;">mIU/mL</td>
       </tr>
@@ -3056,11 +3180,13 @@ function applySecurityStatusToUI(status) {
   // 4. Test dropdown permissions
   const testSelect = $('#test_name');
   if (testSelect) {
-    const allowedSet = new Set(rawAllowed.map(s => String(s).trim().toLowerCase()));
+    const normalizeTest = s => String(s || '').replace(/[\u03B2\?]/g, 'β').trim().toLowerCase();
+    const allowedSet = new Set(rawAllowed.map(normalizeTest));
     Array.from(testSelect.options).forEach(opt => {
-      const val = opt.value.trim().toLowerCase();
-      if (!val || val.includes('-- select')) return;
-      const isAllowed = allowedSet.has(val);
+      const rawVal = opt.value.trim().toLowerCase();
+      if (!rawVal || rawVal.includes('-- select')) return;
+      const val = normalizeTest(rawVal);
+      const isAllowed = allowedSet.has(val) || rawAllowed.some(a => a.toLowerCase() === rawVal);
       opt.disabled = !isAllowed;
       const baseName = opt.getAttribute('data-base-name') || opt.textContent.replace(/\s*\(Disabled\)$/, '');
       opt.setAttribute('data-base-name', baseName);

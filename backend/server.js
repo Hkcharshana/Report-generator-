@@ -463,7 +463,8 @@ function toFullRecord(p, branchPath = 'pettah') {
     agency_name: clean(p.agency_name || p.agency),
     country: clean(p.country_name || p.country),
     country_name: clean(p.country_name || p.country),
-    medical_type_name: clean(p.medical_type_name),
+    medical_type: clean(p.medical_type_name || p.medical_type || p.package_name),
+    medical_type_name: clean(p.medical_type_name || p.medical_type || p.package_name),
     country_amount: clean(p.country_amount),
     telephone: clean(p.telephone),
     position: clean(p.position),
@@ -850,6 +851,7 @@ const DEFAULT_SECURITY_CONFIG = {
     'Urine Full Report': { enabled: true, category: 'Urinalysis' },
     'Haemoglobin A1C': { enabled: true, category: 'Diabetes' },
     'Full Blood Count': { enabled: true, category: 'Hematology' },
+    'Total β - HCG Concentration': { enabled: true, category: 'Hormones / FIA' },
     'Total ? - HCG Concentration': { enabled: true, category: 'Hormones / FIA' },
     'BETA H.C.G.': { enabled: true, category: 'Rapid Immunoassay' },
     'Type 10 B': { enabled: true, category: 'Medical Packages' },
@@ -3228,17 +3230,17 @@ function selectedTest(data) {
       lipidReferenceRows: []
     };
   }
-  if (name === 'Total ? - HCG Concentration' || name === 'Beta HCG FIA' || name === 'Total Beta HCG') {
+  if (name === 'Total β - HCG Concentration' || name === 'Total ? - HCG Concentration' || name === 'Beta HCG FIA' || name === 'Total Beta HCG' || (name.includes('HCG') && (name.includes('Concentration') || name.includes('FIA')))) {
     const conc = pdfVal(data, 'beta_hcg_conc', pdfVal(data, 'test_result', '< 5.00'));
     const status = pdfVal(data, 'beta_hcg_status', 'Negative');
     let comment = pdfVal(data, 'beta_hcg_comment', '');
     if (!comment) {
       if (status.toLowerCase().includes('today negative')) {
-        comment = 'Total ? - HCG Level <5.00 - Negative for Pregnancy';
+        comment = 'Total β - HCG Level <5.00 - Negative for Pregnancy';
       } else if (status.toLowerCase().includes('negative')) {
-        comment = 'Total ? - HCG Level <5.00 - Negative for Pregnancy';
+        comment = 'Total β - HCG Level <5.00 - Negative for Pregnancy';
       } else if (status.toLowerCase().includes('positive')) {
-        comment = `Total ? - HCG Level ${conc} - Positive for Pregnancy`;
+        comment = `Total β - HCG Level ${conc} - Positive for Pregnancy`;
       }
     }
     const betaHcgRefs = [
@@ -3253,14 +3255,14 @@ function selectedTest(data) {
       ['25 - 40', '3,640 - 117,000']
     ];
     return {
-      name: 'Total ? - HCG Concentration',
+      name: 'Total β - HCG Concentration',
       isBetaHcgFia: true,
       conc,
       status,
       comment,
       betaHcgRefs,
       rows: [
-        { label: 'Total ? - HCG Concentration', result: conc, unit: 'mIU/mL' },
+        { label: 'Total β - HCG Concentration', result: conc, unit: 'mIU/mL' },
         { label: '', result: status, unit: '' }
       ],
       result: `${conc} mIU/mL (${status})`,
@@ -5630,17 +5632,17 @@ app.post('/api/export/excel', async (req, res) => {
       ws.getCell('B30').value = '(Test Method - Fluorescence Immunoassay (FIA))';
       noteRow = 31;
     } else if (test.isBetaHcgFia) {
-      ws.getCell('B16').value = 'Total ? - HCG Concentration';
+      ws.getCell('B16').value = 'Total β - HCG Concentration';
       ws.getCell('B18').value = 'Test';
       ws.getCell('E18').value = 'Results';
       ws.getCell('G18').value = 'Units';
-      ws.getCell('B20').value = 'Total ? - HCG Concentration';
+      ws.getCell('B20').value = 'Total β - HCG Concentration';
       ws.getCell('E20').value = test.conc || '< 5.00';
       ws.getCell('G20').value = 'mIU/mL';
       ws.getCell('E21').value = test.status || 'Negative';
       ws.getCell('B23').value = 'Reference Ranges';
       ws.getCell('B24').value = 'Pregnant Women (Week since LMP*)';
-      ws.getCell('E24').value = 'Total ?-HCG Level [mIU/mL]';
+      ws.getCell('E24').value = 'Total β-HCG Level [mIU/mL]';
       (test.betaHcgRefs || []).forEach(([week, rangeVal], i) => {
         const r = 25 + i;
         ws.getCell(`B${r}`).value = week;
@@ -6919,9 +6921,9 @@ app.post('/api/export/pdf', async (req, res) => {
         pdfCenteredText(page, font, 'Results', headerY, 12 + fsBonus, true, 285);
         pdfCenteredText(page, font, 'Units', headerY, 12 + fsBonus, true, 440);
 
-        // Row 1: Total ? - HCG Concentration | Result | Units
+        // Row 1: Total β - HCG Concentration | Result | Units
         const r1Y = headerY - 24;
-        pdfText(page, font, 'Total ? - HCG Concentration', 43, r1Y, 12 + fsBonus, true);
+        pdfText(page, font, 'Total β - HCG Concentration', 43, r1Y, 12 + fsBonus, true);
         pdfCenteredText(page, font, test.conc || '< 5.00', r1Y, 12 + fsBonus, true, 285);
         pdfCenteredText(page, font, 'mIU/mL', r1Y, 12 + fsBonus, false, 440);
 
@@ -6947,7 +6949,7 @@ app.post('/api/export/pdf', async (req, res) => {
         const subHeadY2 = subHeadY1 - 12;
         pdfText(page, font, 'Pregnant Women', 43, subHeadY1, 10 + fsBonus, true);
         pdfText(page, font, '(Week since LMP*)', 43, subHeadY2, 9 + fsBonus, false);
-        pdfText(page, font, 'Total ?-HCG Level', 240, subHeadY1, 10 + fsBonus, true);
+        pdfText(page, font, 'Total β-HCG Level', 240, subHeadY1, 10 + fsBonus, true);
         pdfText(page, font, '[mIU/mL]', 240, subHeadY2, 9 + fsBonus, false);
 
         let curY = subHeadY2 - 16;
