@@ -444,6 +444,13 @@ function extractCiSession(headers) {
   return null;
 }
 
+// Normalize agency name: "C/O ..." => "Private"
+function normalizeAgency(raw) {
+  const v = String(raw ?? '').trim();
+  if (/^C\/O\s+/i.test(v)) return 'Private';
+  return v;
+}
+
 function toFullRecord(p, branchPath = 'pettah') {
   const clean = v => String(v ?? '').trim();
   const fbsVal = clean(p.fbs || p.rbs);
@@ -459,8 +466,8 @@ function toFullRecord(p, branchPath = 'pettah') {
     lname: clean(p.lname),
     full_name: clean(p.full_name || p.patient_name || p.name || `${clean(p.fname)} ${clean(p.lname)}`.trim()),
     gender: clean(p.gender),
-    agency: clean(p.agency_name || p.agency),
-    agency_name: clean(p.agency_name || p.agency),
+    agency: normalizeAgency(p.agency_name || p.agency),
+    agency_name: normalizeAgency(p.agency_name || p.agency),
     country: clean(p.country_name || p.country),
     country_name: clean(p.country_name || p.country),
     medical_type: clean(p.medical_type_name || p.medical_type || p.package_name),
