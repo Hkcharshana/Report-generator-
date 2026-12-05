@@ -839,6 +839,16 @@ const DEFAULT_SECURITY_CONFIG = {
     word: true
   },
   allowNoLetterhead: true,
+  whatsapp: {
+    enabled: false,
+    provider: 'none', // 'none' | 'greenapi' | 'ultramsg' | 'evolution' | 'meta'
+    apiUrl: '',
+    instanceId: '',
+    apiToken: '',
+    phoneNumberId: '',
+    defaultCountryCode: '94',
+    messageTemplate: 'Dear {name},\nPlease find attached your NeoSys Medicare Laboratory Report ({test}) - Ref: {ref}.\n\nNeoSys Medicare Laboratory'
+  },
   customTests: [],
   customPackages: [],
   testPermissions: {
@@ -1032,6 +1042,7 @@ function loadSecurityConfig() {
         ...DEFAULT_SECURITY_CONFIG,
         ...parsed,
         allowedExportFormats: { ...DEFAULT_SECURITY_CONFIG.allowedExportFormats, ...(parsed.allowedExportFormats || {}) },
+        whatsapp: { ...DEFAULT_SECURITY_CONFIG.whatsapp, ...(parsed.whatsapp || {}) },
         testPermissions: { ...DEFAULT_SECURITY_CONFIG.testPermissions, ...(parsed.testPermissions || {}) },
         customTests: Array.isArray(parsed.customTests) ? parsed.customTests : [],
         customPackages: Array.isArray(parsed.customPackages) ? parsed.customPackages : [],
@@ -1128,6 +1139,8 @@ function recordAudit(action, data = {}, status = 'SUCCESS', req = null) {
     if (status === 'SUCCESS' && typeof recordReportGeneration === 'function') {
       if (action === 'EXPORT_PDF') {
         recordReportGeneration(data, 'PDF', req);
+      } else if (action === 'SEND_WHATSAPP_PDF') {
+        recordReportGeneration(data, 'PDF (WhatsApp)', req);
       } else if (action === 'EXPORT_EXCEL') {
         recordReportGeneration(data, 'Excel', req);
       } else if (action === 'EXPORT_WORD') {
@@ -1242,6 +1255,7 @@ app.post('/api/admin/login', (req, res) => {
 // Admin config get (sanitized)
 app.get('/api/admin/config', (req, res) => {
   if (!checkAdminAuth(req)) return res.status(403).json({ ok: false, error: 'Unauthorized: Admin access required' });
+  const wa = getWhatsAppConfig();
   res.json({
     ok: true,
     config: {
@@ -1249,6 +1263,17 @@ app.get('/api/admin/config', (req, res) => {
       lockReason: securityConfig.lockReason || '',
       allowedExportFormats: securityConfig.allowedExportFormats,
       allowNoLetterhead: securityConfig.allowNoLetterhead,
+      whatsapp: {
+        enabled: Boolean(wa.enabled),
+        provider: wa.provider || 'none',
+        apiUrl: wa.apiUrl || '',
+        instanceId: wa.instanceId || '',
+        phoneNumberId: wa.phoneNumberId || '',
+        defaultCountryCode: wa.defaultCountryCode || '94',
+        messageTemplate: wa.messageTemplate || DEFAULT_SECURITY_CONFIG.whatsapp.messageTemplate,
+        hasToken: Boolean(wa.apiToken),
+        envManaged: Boolean(process.env.WHATSAPP_PROVIDER && process.env.WHATSAPP_PROVIDER !== 'none')
+      },
       testPermissions: securityConfig.testPermissions,
       customTests: securityConfig.customTests || [],
       customPackages: securityConfig.customPackages || []
@@ -1261,13 +1286,31 @@ app.get('/api/admin/config', (req, res) => {
 // Admin config save
 app.post('/api/admin/config', (req, res) => {
   if (!checkAdminAuth(req, 'admin')) return res.status(403).json({ ok: false, error: 'Unauthorized: Admin access required' });
-  const { lockAllReports, lockReason, allowedExportFormats, allowNoLetterhead, testPermissions } = req.body || {};
+  const { lockAllReports, lockReason, allowedExportFormats, allowNoLetterhead, whatsapp, testPermissions } = req.body || {};
   if (typeof lockAllReports === 'boolean') securityConfig.lockAllReports = lockAllReports;
   if (typeof lockReason === 'string') securityConfig.lockReason = lockReason;
   if (allowedExportFormats && typeof allowedExportFormats === 'object') {
     securityConfig.allowedExportFormats = { ...securityConfig.allowedExportFormats, ...allowedExportFormats };
   }
   if (typeof allowNoLetterhead === 'boolean') securityConfig.allowNoLetterhead = allowNoLetterhead;
+  if (whatsapp && typeof whatsapp === 'object') {
+    const cur = securityConfig.whatsapp || { ...DEFAULT_SECURITY_CONFIG.whatsapp };
+    const nextToken = (typeof whatsapp.apiToken === 'string' && whatsapp.apiToken.trim())
+      ? whatsapp.apiToken.trim()
+      : (whatsapp.clearToken ? '' : (cur.apiToken || ''));
+    securityConfig.whatsapp = {
+      ...DEFAULT_SECURITY_CONFIG.whatsapp,
+      ...cur,
+      enabled: typeof whatsapp.enabled === 'boolean' ? whatsapp.enabled : Boolean(cur.enabled),
+      provider: typeof whatsapp.provider === 'string' ? whatsapp.provider.trim().toLowerCase() : (cur.provider || 'none'),
+      apiUrl: typeof whatsapp.apiUrl === 'string' ? whatsapp.apiUrl.trim().replace(/\/+$/, '') : (cur.apiUrl || ''),
+      instanceId: typeof whatsapp.instanceId === 'string' ? whatsapp.instanceId.trim() : (cur.instanceId || ''),
+      phoneNumberId: typeof whatsapp.phoneNumberId === 'string' ? whatsapp.phoneNumberId.trim() : (cur.phoneNumberId || ''),
+      defaultCountryCode: typeof whatsapp.defaultCountryCode === 'string' ? (whatsapp.defaultCountryCode.replace(/\D/g, '') || '94') : (cur.defaultCountryCode || '94'),
+      messageTemplate: typeof whatsapp.messageTemplate === 'string' && whatsapp.messageTemplate.trim() ? whatsapp.messageTemplate : (cur.messageTemplate || DEFAULT_SECURITY_CONFIG.whatsapp.messageTemplate),
+      apiToken: nextToken
+    };
+  }
   if (testPermissions && typeof testPermissions === 'object') {
     for (const [k, v] of Object.entries(testPermissions)) {
       if (securityConfig.testPermissions[k]) {
@@ -2801,9 +2844,11 @@ try {
 
   const H360_PORT = process.env.H360_PORT ? parseInt(process.env.H360_PORT, 10) : 5600;
   const H360_HOST = process.env.H360_HOST || '0.0.0.0';
-  h360Server.listen(H360_PORT, H360_HOST, () => {
-    console.log(`[H360] Bi-directional HL7 MLLP server running on ${H360_HOST}:${H360_PORT}`);
-  });
+  if (!process.env.VERCEL) {
+    h360Server.listen(H360_PORT, H360_HOST, () => {
+      console.log(`[H360] Bi-directional HL7 MLLP server running on ${H360_HOST}:${H360_PORT}`);
+    });
+  }
 } catch (e) {
   console.warn('[H360] Could not start server on port 5600:', e.message);
 }
@@ -5849,37 +5894,22 @@ app.post('/api/export/excel', async (req, res) => {
   } catch(e) { res.status(500).json({error:e.message}); }
 });
 
-app.post('/api/export/pdf', async (req, res) => {
-  try {
-    const data = req.body || {};
-    if (securityConfig.lockAllReports) {
-      recordAudit('EXPORT_PDF_BLOCKED', data, 'BLOCKED_LOCKDOWN', req);
-      return res.status(403).json({ error: `System report generation is currently locked by Super Admin: ${securityConfig.lockReason || 'Maintenance Mode'}` });
-    }
-    if (securityConfig.allowedExportFormats?.pdf === false) {
-      recordAudit('EXPORT_PDF_BLOCKED', data, 'BLOCKED_FORMAT', req);
-      return res.status(403).json({ error: 'PDF export is disabled by Super Admin.' });
-    }
-    const test = selectedTest(data);
-    const perm = securityConfig.testPermissions[test.name] || securityConfig.testPermissions[data.test_name];
-    if (perm && perm.enabled === false) {
-      recordAudit('TEST_BLOCKED', data, 'BLOCKED_TEST_DISABLED', req);
-      return res.status(403).json({ error: `Generating reports for "${test.name}" is restricted by Super Admin.` });
-    }
-    let noLetterhead = req.query.letterhead === 'false' || data.noLetterhead === true || data.letterhead === false;
-    if (noLetterhead && securityConfig.allowNoLetterhead === false) {
-      noLetterhead = false;
-    }
-    const pdf = await PDFDocument.create();
-    pdf.registerFontkit(fontkit);
-    const page = pdf.addPage([595.28, 841.89]);
-    let bg = null;
-    if (!noLetterhead) {
-      // Use clean neosys-letterhead.jpg ? no cover rectangles needed (pristine blank sheet)
-      const letterheadBytes = assetCache.letterhead || fs.readFileSync(letterheadPath);
-      bg = await pdf.embedJpg(letterheadBytes);
-      page.drawImage(bg, { x: 0, y: 0, width: 595.28, height: 841.89 });
-    }
+async function generateReportPdfBuffer(data, rawNoLetterhead = false) {
+  let noLetterhead = Boolean(rawNoLetterhead);
+  if (noLetterhead && securityConfig.allowNoLetterhead === false) {
+    noLetterhead = false;
+  }
+  const test = selectedTest(data);
+  const pdf = await PDFDocument.create();
+  pdf.registerFontkit(fontkit);
+  const page = pdf.addPage([595.28, 841.89]);
+  let bg = null;
+  if (!noLetterhead) {
+    // Use clean neosys-letterhead.jpg ? no cover rectangles needed (pristine blank sheet)
+    const letterheadBytes = assetCache.letterhead || fs.readFileSync(letterheadPath);
+    bg = await pdf.embedJpg(letterheadBytes);
+    page.drawImage(bg, { x: 0, y: 0, width: 595.28, height: 841.89 });
+  }
     const font = {
       regular: await pdf.embedFont(assetCache.fontRegular || fs.readFileSync(reportFontRegular)),
       bold: await pdf.embedFont(assetCache.fontBold || fs.readFileSync(reportFontBold)),
@@ -6738,11 +6768,13 @@ app.post('/api/export/pdf', async (req, res) => {
           }
         }
 
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="${reportFilename(data, 'pdf')}"`);
-        recordAudit('EXPORT_PDF', { ...data, test_name: test.name }, 'SUCCESS', req);
         const bytes = await pdf.save();
-        return res.end(Buffer.from(bytes));
+        return {
+          buffer: Buffer.from(bytes),
+          filename: reportFilename(data, 'pdf', noLetterhead),
+          test,
+          noLetterhead
+        };
       }
 
       if (test.isType7) {
@@ -7136,14 +7168,529 @@ app.post('/api/export/pdf', async (req, res) => {
       }
     }
     const bytes = await pdf.save();
-    recordAudit('EXPORT_PDF', { ...data, test_name: test.name }, 'SUCCESS', req);
-    res.setHeader('Content-Type','application/pdf'); res.setHeader('Content-Disposition',`attachment; filename="${reportFilename(data,'pdf', noLetterhead)}"`); res.send(Buffer.from(bytes));
-  } catch (e) { res.status(500).json({ error: e.message }); }
+    return {
+      buffer: Buffer.from(bytes),
+      filename: reportFilename(data, 'pdf', noLetterhead),
+      test,
+      noLetterhead
+    };
+}
+
+function checkPdfExportPermission(data, req) {
+  if (securityConfig.lockAllReports) {
+    recordAudit('EXPORT_PDF_BLOCKED', data, 'BLOCKED_LOCKDOWN', req);
+    return { ok: false, status: 403, error: `System report generation is currently locked by Super Admin: ${securityConfig.lockReason || 'Maintenance Mode'}` };
+  }
+  if (securityConfig.allowedExportFormats?.pdf === false) {
+    recordAudit('EXPORT_PDF_BLOCKED', data, 'BLOCKED_FORMAT', req);
+    return { ok: false, status: 403, error: 'PDF export is disabled by Super Admin.' };
+  }
+  const test = selectedTest(data);
+  const perm = securityConfig.testPermissions[test.name] || securityConfig.testPermissions[data.test_name];
+  if (perm && perm.enabled === false) {
+    recordAudit('TEST_BLOCKED', data, 'BLOCKED_TEST_DISABLED', req);
+    return { ok: false, status: 403, error: `Generating reports for "${test.name}" is restricted by Super Admin.` };
+  }
+  return { ok: true, test };
+}
+
+app.post('/api/export/pdf', async (req, res) => {
+  try {
+    const data = req.body || {};
+    const permCheck = checkPdfExportPermission(data, req);
+    if (!permCheck.ok) {
+      return res.status(permCheck.status).json({ error: permCheck.error });
+    }
+    const rawNoLetterhead = req.query.letterhead === 'false' || data.noLetterhead === true || data.letterhead === false;
+    const result = await generateReportPdfBuffer(data, rawNoLetterhead);
+    recordAudit('EXPORT_PDF', { ...data, test_name: result.test.name }, 'SUCCESS', req);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
+    res.send(result.buffer);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ==============================================================================
+// WHATSAPP PDF REPORT SHARING & GATEWAY INTEGRATION
+// ==============================================================================
+
+function getWhatsAppConfig() {
+  const stored = securityConfig.whatsapp || {};
+  const defaults = DEFAULT_SECURITY_CONFIG.whatsapp || {};
+  const envProvider = String(process.env.WHATSAPP_PROVIDER || '').trim().toLowerCase();
+  const envEnabled = process.env.WHATSAPP_ENABLED;
+  const provider = envProvider || String(stored.provider || defaults.provider || 'none').trim().toLowerCase();
+  const enabled = envEnabled !== undefined
+    ? ['1', 'true', 'yes', 'on'].includes(String(envEnabled).trim().toLowerCase())
+    : (Boolean(stored.enabled) && provider !== 'none');
+
+  return {
+    enabled: Boolean(enabled && provider !== 'none'),
+    provider,
+    apiUrl: (process.env.WHATSAPP_API_URL || stored.apiUrl || '').trim().replace(/\/+$/, ''),
+    instanceId: (process.env.WHATSAPP_INSTANCE_ID || stored.instanceId || '').trim(),
+    apiToken: (process.env.WHATSAPP_API_TOKEN || stored.apiToken || '').trim(),
+    phoneNumberId: (process.env.WHATSAPP_PHONE_NUMBER_ID || stored.phoneNumberId || '').trim(),
+    defaultCountryCode: (process.env.WHATSAPP_DEFAULT_COUNTRY_CODE || stored.defaultCountryCode || '94').replace(/\D/g, '') || '94',
+    messageTemplate: (process.env.WHATSAPP_MESSAGE_TEMPLATE || stored.messageTemplate || defaults.messageTemplate || '').trim()
+  };
+}
+
+function parseWhatsAppNumber(rawPhone, defaultCountryCode = '94') {
+  const raw = String(rawPhone ?? '').trim();
+  const cc = String(defaultCountryCode || '94').replace(/\D/g, '') || '94';
+  if (!raw || /^(none|nil|n\/a|-+|0+)$/i.test(raw)) {
+    return { raw, cleaned: '', display: '', valid: false, isMobile: false, candidates: [], reason: 'No telephone number in patient record' };
+  }
+
+  const parts = raw.split(/[/,|;]+/).map(s => s.trim()).filter(Boolean);
+  const candidates = [];
+
+  for (const part of parts) {
+    let digits = part.replace(/[^\d+]/g, '');
+    if (digits.startsWith('00')) digits = digits.slice(2);
+    if (digits.startsWith('+')) digits = digits.slice(1);
+    digits = digits.replace(/\D/g, '');
+    if (!digits || /^0+$/.test(digits) || /^(\d)\1{6,}$/.test(digits)) continue;
+
+    let cleaned = digits;
+    let isMobile = false;
+
+    if (cc === '94') {
+      if (/^07\d{8}$/.test(digits)) {
+        cleaned = '94' + digits.slice(1);
+        isMobile = true;
+      } else if (/^7\d{8}$/.test(digits)) {
+        cleaned = '94' + digits;
+        isMobile = true;
+      } else if (/^947\d{8}$/.test(digits)) {
+        cleaned = digits;
+        isMobile = true;
+      } else if (/^0\d{9}$/.test(digits)) {
+        // Sri Lankan landline (e.g. 011, 031, etc.)
+        cleaned = '94' + digits.slice(1);
+        isMobile = false;
+      } else if (/^94\d{9}$/.test(digits)) {
+        cleaned = digits;
+        isMobile = digits.startsWith('947');
+      } else if (digits.length >= 9 && digits.length <= 15 && !digits.startsWith('0')) {
+        cleaned = digits;
+        isMobile = true;
+      }
+    } else {
+      if (digits.startsWith('0') && digits.length >= 9 && digits.length <= 11) {
+        cleaned = cc + digits.slice(1);
+        isMobile = true;
+      } else if (digits.length >= 9 && digits.length <= 15 && !digits.startsWith('0')) {
+        cleaned = digits;
+        isMobile = true;
+      }
+    }
+
+    const valid = cleaned.length >= 10 && cleaned.length <= 15;
+    if (!valid) continue;
+
+    let display = '+' + cleaned;
+    if (cleaned.startsWith('94') && cleaned.length === 11) {
+      display = `+94 ${cleaned.slice(2, 4)} ${cleaned.slice(4, 7)} ${cleaned.slice(7)}`;
+    }
+    candidates.push({ raw: part, cleaned, display, valid: true, isMobile });
+  }
+
+  if (candidates.length === 0) {
+    return { raw, cleaned: '', display: '', valid: false, isMobile: false, candidates: [], reason: 'Invalid phone number format' };
+  }
+
+  const best = candidates.find(c => c.isMobile) || candidates[0];
+  return {
+    raw,
+    cleaned: best.cleaned,
+    display: best.display,
+    valid: true,
+    isMobile: best.isMobile,
+    candidates,
+    reason: best.isMobile ? '' : 'Landline number detected (WhatsApp usually requires a mobile number)'
+  };
+}
+
+function formatWhatsAppCaption(data, testName, template) {
+  const rawName = String(data.full_name || data.fname || data.name || 'Patient').trim();
+  const refNo = cleanRefNo(data.ref_no || '') || String(data.ref_no || '-').trim();
+  const testLabel = String(testName || data.test_name || data.report_type || 'Laboratory Report').trim();
+  const tpl = template || DEFAULT_SECURITY_CONFIG.whatsapp.messageTemplate;
+  return tpl
+    .replace(/\{name\}/gi, rawName)
+    .replace(/\{ref\}/gi, refNo)
+    .replace(/\{test\}/gi, testLabel)
+    .replace(/\{passport\}/gi, String(data.passport_no || '-').trim())
+    .replace(/\{date\}/gi, String(data.medical_date || '').trim());
+}
+
+async function checkNumberOnWhatsApp(parsed, waConfig) {
+  if (!parsed || !parsed.valid) {
+    return {
+      ok: true,
+      validFormat: false,
+      isMobile: false,
+      formattedPhone: '',
+      displayPhone: '',
+      mode: waConfig.enabled ? 'gateway' : 'web',
+      provider: waConfig.provider,
+      canCheckNumber: false,
+      whatsappExists: false,
+      message: parsed?.reason || 'No valid phone number found'
+    };
+  }
+
+  const base = {
+    ok: true,
+    validFormat: true,
+    isMobile: parsed.isMobile,
+    formattedPhone: parsed.cleaned,
+    displayPhone: parsed.display,
+    candidates: parsed.candidates,
+    mode: waConfig.enabled ? 'gateway' : 'web',
+    provider: waConfig.provider
+  };
+
+  if (!waConfig.enabled || waConfig.provider === 'none') {
+    return {
+      ...base,
+      canCheckNumber: false,
+      whatsappExists: null,
+      message: parsed.isMobile
+        ? `Ready for WhatsApp (${parsed.display})`
+        : `${parsed.display} looks like a landline — verify if it has WhatsApp Business`
+    };
+  }
+
+  try {
+    if (waConfig.provider === 'greenapi') {
+      if (!waConfig.instanceId || !waConfig.apiToken) {
+        return { ...base, canCheckNumber: false, whatsappExists: null, message: 'Green-API instance ID or token missing' };
+      }
+      const host = waConfig.apiUrl || 'https://api.green-api.com';
+      const url = `${host}/waInstance${encodeURIComponent(waConfig.instanceId)}/checkWhatsapp/${encodeURIComponent(waConfig.apiToken)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phoneNumber: Number(parsed.cleaned) }),
+        signal: AbortSignal.timeout(12000)
+      });
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        return { ...base, canCheckNumber: true, whatsappExists: null, message: json.message || `Green-API error (${resp.status})` };
+      }
+      const exists = Boolean(json.existsWhatsapp);
+      return {
+        ...base,
+        canCheckNumber: true,
+        whatsappExists: exists,
+        message: exists ? `Active on WhatsApp (${parsed.display})` : `${parsed.display} is NOT registered on WhatsApp`
+      };
+    }
+
+    if (waConfig.provider === 'ultramsg') {
+      if (!waConfig.instanceId || !waConfig.apiToken) {
+        return { ...base, canCheckNumber: false, whatsappExists: null, message: 'UltraMsg instance ID or token missing' };
+      }
+      const host = waConfig.apiUrl || 'https://api.ultramsg.com';
+      const url = `${host}/${encodeURIComponent(waConfig.instanceId)}/contacts/check?token=${encodeURIComponent(waConfig.apiToken)}&chatId=${encodeURIComponent(parsed.cleaned + '@c.us')}&nocache=true`;
+      const resp = await fetch(url, { signal: AbortSignal.timeout(12000) });
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok || json.error) {
+        return { ...base, canCheckNumber: true, whatsappExists: null, message: json.error || `UltraMsg check failed (${resp.status})` };
+      }
+      const exists = json.status === 'valid' || json.exists === true;
+      return {
+        ...base,
+        canCheckNumber: true,
+        whatsappExists: exists,
+        message: exists ? `Active on WhatsApp (${parsed.display})` : `${parsed.display} is NOT registered on WhatsApp`
+      };
+    }
+
+    if (waConfig.provider === 'evolution') {
+      if (!waConfig.apiUrl || !waConfig.instanceId || !waConfig.apiToken) {
+        return { ...base, canCheckNumber: false, whatsappExists: null, message: 'Evolution API URL, instance or API key missing' };
+      }
+      const url = `${waConfig.apiUrl}/chat/whatsappNumbers/${encodeURIComponent(waConfig.instanceId)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': waConfig.apiToken },
+        body: JSON.stringify({ numbers: [parsed.cleaned] }),
+        signal: AbortSignal.timeout(12000)
+      });
+      const json = await resp.json().catch(() => ([]));
+      if (!resp.ok) {
+        return { ...base, canCheckNumber: true, whatsappExists: null, message: json.message || `Evolution API error (${resp.status})` };
+      }
+      const first = Array.isArray(json) ? json[0] : null;
+      const exists = Boolean(first && first.exists);
+      return {
+        ...base,
+        canCheckNumber: true,
+        whatsappExists: exists,
+        message: exists ? `Active on WhatsApp (${parsed.display})` : `${parsed.display} is NOT registered on WhatsApp`
+      };
+    }
+
+    if (waConfig.provider === 'meta') {
+      return {
+        ...base,
+        canCheckNumber: false,
+        whatsappExists: null,
+        message: `Meta Cloud API configured (${parsed.display}) — verified during delivery`
+      };
+    }
+  } catch (err) {
+    return { ...base, canCheckNumber: true, whatsappExists: null, message: `WhatsApp check failed: ${err.message}` };
+  }
+
+  return { ...base, canCheckNumber: false, whatsappExists: null, message: `Ready (${parsed.display})` };
+}
+
+async function sendPdfViaWhatsAppGateway({ pdfBuffer, filename, parsedPhone, caption, waConfig }) {
+  const phone = parsedPhone.cleaned;
+  if (waConfig.provider === 'greenapi') {
+    if (!waConfig.instanceId || !waConfig.apiToken) {
+      throw new Error('Green-API Instance ID and API Token are required');
+    }
+    const host = waConfig.apiUrl || 'https://api.green-api.com';
+    const url = `${host}/waInstance${encodeURIComponent(waConfig.instanceId)}/sendFileByUpload/${encodeURIComponent(waConfig.apiToken)}`;
+    const form = new FormData();
+    form.append('chatId', `${phone}@c.us`);
+    form.append('fileName', filename);
+    form.append('caption', caption);
+    form.append('file', new Blob([pdfBuffer], { type: 'application/pdf' }), filename);
+    const resp = await fetch(url, { method: 'POST', body: form, signal: AbortSignal.timeout(25000) });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || !json.idMessage) {
+      throw new Error(json.message || json.error || `Green-API send failed (${resp.status})`);
+    }
+    return { messageId: json.idMessage, provider: 'greenapi' };
+  }
+
+  if (waConfig.provider === 'ultramsg') {
+    if (!waConfig.instanceId || !waConfig.apiToken) {
+      throw new Error('UltraMsg Instance ID and Token are required');
+    }
+    const host = waConfig.apiUrl || 'https://api.ultramsg.com';
+    const url = `${host}/${encodeURIComponent(waConfig.instanceId)}/messages/document`;
+    const body = new URLSearchParams({
+      token: waConfig.apiToken,
+      to: `+${phone}`,
+      filename,
+      document: pdfBuffer.toString('base64'),
+      caption
+    });
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+      signal: AbortSignal.timeout(25000)
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || json.error || (json.sent !== 'true' && json.sent !== true && !json.id)) {
+      throw new Error(json.error || json.message || `UltraMsg send failed (${resp.status})`);
+    }
+    return { messageId: json.id || 'ultramsg_sent', provider: 'ultramsg' };
+  }
+
+  if (waConfig.provider === 'evolution') {
+    if (!waConfig.apiUrl || !waConfig.instanceId || !waConfig.apiToken) {
+      throw new Error('Evolution API URL, Instance Name, and API Key are required');
+    }
+    const url = `${waConfig.apiUrl}/message/sendMedia/${encodeURIComponent(waConfig.instanceId)}`;
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': waConfig.apiToken },
+      body: JSON.stringify({
+        number: phone,
+        mediatype: 'document',
+        mimetype: 'application/pdf',
+        caption,
+        media: pdfBuffer.toString('base64'),
+        fileName: filename
+      }),
+      signal: AbortSignal.timeout(25000)
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(json.message || json.error || `Evolution API send failed (${resp.status})`);
+    }
+    return { messageId: json?.key?.id || 'evolution_sent', provider: 'evolution' };
+  }
+
+  if (waConfig.provider === 'meta') {
+    if (!waConfig.phoneNumberId || !waConfig.apiToken) {
+      throw new Error('Meta Phone Number ID and Access Token are required');
+    }
+    const graphBase = waConfig.apiUrl || 'https://graph.facebook.com/v20.0';
+    const mediaUrl = `${graphBase}/${encodeURIComponent(waConfig.phoneNumberId)}/media`;
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', 'application/pdf');
+    form.append('file', new Blob([pdfBuffer], { type: 'application/pdf' }), filename);
+    const upResp = await fetch(mediaUrl, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${waConfig.apiToken}` },
+      body: form,
+      signal: AbortSignal.timeout(25000)
+    });
+    const upJson = await upResp.json().catch(() => ({}));
+    if (!upResp.ok || !upJson.id) {
+      throw new Error(upJson?.error?.message || `Meta media upload failed (${upResp.status})`);
+    }
+    const msgUrl = `${graphBase}/${encodeURIComponent(waConfig.phoneNumberId)}/messages`;
+    const msgResp = await fetch(msgUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${waConfig.apiToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: phone,
+        type: 'document',
+        document: {
+          id: upJson.id,
+          filename,
+          caption
+        }
+      }),
+      signal: AbortSignal.timeout(25000)
+    });
+    const msgJson = await msgResp.json().catch(() => ({}));
+    if (!msgResp.ok || !msgJson.messages?.[0]?.id) {
+      throw new Error(msgJson?.error?.message || `Meta message send failed (${msgResp.status})`);
+    }
+    return { messageId: msgJson.messages[0].id, provider: 'meta' };
+  }
+
+  throw new Error(`Unsupported WhatsApp provider: ${waConfig.provider}`);
+}
+
+app.get('/api/whatsapp/status', (req, res) => {
+  const wa = getWhatsAppConfig();
+  const canCheckNumber = wa.enabled && ['greenapi', 'ultramsg', 'evolution'].includes(wa.provider);
+  res.json({
+    ok: true,
+    configured: wa.enabled,
+    provider: wa.provider,
+    canCheckNumber,
+    defaultCountryCode: wa.defaultCountryCode,
+    messageTemplate: wa.messageTemplate
+  });
+});
+
+app.post('/api/whatsapp/check', async (req, res) => {
+  try {
+    const wa = getWhatsAppConfig();
+    const rawPhone = req.body?.phone ?? req.body?.telephone ?? '';
+    const parsed = parseWhatsAppNumber(rawPhone, wa.defaultCountryCode);
+    const result = await checkNumberOnWhatsApp(parsed, wa);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.post('/api/whatsapp/send', async (req, res) => {
+  try {
+    const data = req.body || {};
+    const permCheck = checkPdfExportPermission(data, req);
+    if (!permCheck.ok) {
+      return res.status(permCheck.status).json({ ok: false, error: permCheck.error });
+    }
+
+    const wa = getWhatsAppConfig();
+    const rawPhone = data.whatsapp_phone || data.phone || data.telephone || '';
+    const parsed = parseWhatsAppNumber(rawPhone, wa.defaultCountryCode);
+    if (!parsed.valid) {
+      return res.status(400).json({ ok: false, error: parsed.reason || 'Valid telephone number is required' });
+    }
+
+    if (!wa.enabled) {
+      return res.status(400).json({
+        ok: false,
+        mode: 'web',
+        formattedPhone: parsed.cleaned,
+        displayPhone: parsed.display,
+        error: 'Server WhatsApp Gateway is not configured. Use Device Share or Download & Open WhatsApp.'
+      });
+    }
+
+    // Verify WhatsApp registration when the gateway supports it
+    const check = await checkNumberOnWhatsApp(parsed, wa);
+    if (check.whatsappExists === false) {
+      recordAudit('SEND_WHATSAPP_PDF_FAILED', { ...data, test_name: permCheck.test?.name, telephone: parsed.display }, 'NOT_ON_WHATSAPP', req);
+      return res.status(400).json({
+        ok: false,
+        notOnWhatsApp: true,
+        formattedPhone: parsed.cleaned,
+        displayPhone: parsed.display,
+        error: `${parsed.display} is not registered on WhatsApp.`
+      });
+    }
+
+    const rawNoLetterhead = req.query.letterhead === 'false' || data.noLetterhead === true || data.letterhead === false;
+    const pdfResult = await generateReportPdfBuffer(data, rawNoLetterhead);
+    const caption = (typeof data.whatsapp_caption === 'string' && data.whatsapp_caption.trim())
+      ? data.whatsapp_caption.trim()
+      : formatWhatsAppCaption(data, pdfResult.test.name, wa.messageTemplate);
+
+    const sendRes = await sendPdfViaWhatsAppGateway({
+      pdfBuffer: pdfResult.buffer,
+      filename: pdfResult.filename,
+      parsedPhone: parsed,
+      caption,
+      waConfig: wa
+    });
+
+    recordAudit('SEND_WHATSAPP_PDF', { ...data, test_name: pdfResult.test.name, telephone: parsed.display }, 'SUCCESS', req);
+    res.json({
+      ok: true,
+      mode: 'gateway',
+      provider: sendRes.provider,
+      messageId: sendRes.messageId,
+      filename: pdfResult.filename,
+      formattedPhone: parsed.cleaned,
+      displayPhone: parsed.display,
+      message: `PDF report (${pdfResult.filename}) sent via WhatsApp to ${parsed.display}`
+    });
+  } catch (e) {
+    recordAudit('SEND_WHATSAPP_PDF', { ...(req.body || {}), details: e.message }, 'FAILED', req);
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.post('/api/admin/whatsapp/test', async (req, res) => {
+  if (!checkAdminAuth(req, 'admin')) {
+    return res.status(403).json({ ok: false, error: 'Unauthorized: Admin access required' });
+  }
+  try {
+    const wa = getWhatsAppConfig();
+    if (!wa.enabled || wa.provider === 'none') {
+      return res.json({ ok: true, configured: false, message: 'Gateway is disabled (using built-in WhatsApp Web / Share mode).' });
+    }
+    const testPhone = req.body?.phone || '94770000000';
+    const parsed = parseWhatsAppNumber(testPhone, wa.defaultCountryCode);
+    const check = await checkNumberOnWhatsApp(parsed, wa);
+    res.json({ ok: true, configured: true, provider: wa.provider, check });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
 });
 
 const PORT = process.env.PORT || 1516;
 // Bind to all interfaces (dual-stack IPv4/IPv6 on Windows) so Chrome connects without delay
-app.listen(PORT, () => console.log(`NeoSys Local Generator running at http://localhost:${PORT}`));
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => console.log(`NeoSys Local Generator running at http://localhost:${PORT}`));
+}
+module.exports = app;
 
 
 

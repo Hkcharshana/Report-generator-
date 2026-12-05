@@ -765,31 +765,48 @@ function autoSelectLabTest(record) {
   const hasVal = v => v && String(v).trim() && !/^(not tested|none|-)$/i.test(String(v).trim());
 
   let picked = '';
-  const mType = String(record.medical_type_name || record.medical_type || '').toLowerCase();
+  const rawMType = String(record.medical_type_name || record.medical_type || record.package_name || '').trim();
+  const mType = rawMType.toLowerCase();
   const is10B = /\b10\s*b\b/i.test(mType) || mType.includes('type 10 b') || mType.includes('type 10b') || mType.includes('10b');
   const hasDrug = /drug|u\/drug/i.test(mType);
 
-      if (record.package_name === 'Type 11' || record.package_name === 'Colombo Consultancy Package' || (record.ref_no && (record.ref_no.includes('5330') || record.ref_no.includes('5331')))) {
-      picked = 'Type 11';
-      const rType = $('#report_type');
-      if (rType) {
-        rType.value = 'Type 11';
-        rType.dispatchEvent(new Event('change'));
-      }
-      if ($('#colombo_fbs')) $('#colombo_fbs').value = record.fbs || '75';
-      if ($('#colombo_sgpt')) $('#colombo_sgpt').value = record.sgpt || '10';
-      if ($('#colombo_sgot')) $('#colombo_sgot').value = record.sgot || '13';
-      if ($('#colombo_gamma_gt')) $('#colombo_gamma_gt').value = record.gamma_gt || '18';
-      if ($('#colombo_cholesterol')) $('#colombo_cholesterol').value = record.cholesterol || '176';
-      if ($('#colombo_hdl')) $('#colombo_hdl').value = record.hdl || '44';
-      if ($('#colombo_ldl')) $('#colombo_ldl').value = record.ldl || '112.4';
-      if ($('#colombo_vldl')) $('#colombo_vldl').value = record.vldl || '19.6';
-      if ($('#colombo_triglyceride')) $('#colombo_triglyceride').value = record.triglyceride || '98';
-      if ($('#colombo_cho_hdl')) $('#colombo_cho_hdl').value = record.cho_hdl || '4';
-      return;
+  // 1. Check custom packages first (e.g. 'type 16', 'Type 9', 'type 7 Russia')
+  if (mType) {
+    const matchedCustom = (loadedPackages || []).find(p => 
+      !p.isBuiltin && p.enabled !== false &&
+      (p.name.toLowerCase() === mType ||
+       (p.code && p.code.toLowerCase() === mType) ||
+       mType.includes(p.name.toLowerCase()) ||
+       (p.code && mType.includes(p.code.toLowerCase())))
+    );
+    if (matchedCustom) {
+      picked = matchedCustom.name;
     }
+  }
 
-    if (record.panel_type || record.drugs) {
+  // 2. Check Colombo Type 11 Package
+  if (!picked && (record.package_name === 'Type 11' || record.package_name === 'Colombo Consultancy Package' || (record.ref_no && (record.ref_no.includes('5330') || record.ref_no.includes('5331'))))) {
+    picked = 'Type 11';
+    const rType = $('#report_type');
+    if (rType) {
+      rType.value = 'Type 11';
+      rType.dispatchEvent(new Event('change'));
+    }
+    if ($('#colombo_fbs')) $('#colombo_fbs').value = record.fbs || '75';
+    if ($('#colombo_sgpt')) $('#colombo_sgpt').value = record.sgpt || '10';
+    if ($('#colombo_sgot')) $('#colombo_sgot').value = record.sgot || '13';
+    if ($('#colombo_gamma_gt')) $('#colombo_gamma_gt').value = record.gamma_gt || '18';
+    if ($('#colombo_cholesterol')) $('#colombo_cholesterol').value = record.cholesterol || '176';
+    if ($('#colombo_hdl')) $('#colombo_hdl').value = record.hdl || '44';
+    if ($('#colombo_ldl')) $('#colombo_ldl').value = record.ldl || '112.4';
+    if ($('#colombo_vldl')) $('#colombo_vldl').value = record.vldl || '19.6';
+    if ($('#colombo_triglyceride')) $('#colombo_triglyceride').value = record.triglyceride || '98';
+    if ($('#colombo_cho_hdl')) $('#colombo_cho_hdl').value = record.cho_hdl || '4';
+    return;
+  }
+
+  // 3. Check panel type / drugs data
+  if (!picked && (record.panel_type || record.drugs)) {
     if (is10B) {
       picked = 'Type 10 B with urine drug';
     } else {
@@ -808,22 +825,88 @@ function autoSelectLabTest(record) {
         }
       });
     }
-  } else if (is10B && hasDrug) picked = 'Type 10 B with urine drug';
-  else if (is10B) picked = 'Type 10 B';
-  else if (hasDrug) picked = 'Urine Drug Screening';
-  else if (hasVal(record.fbs)) picked = 'FBS';
-  else if (hasVal(record.rbs)) picked = 'RBS';
-  else if (hasVal(record.cholesterol)) picked = 'Total Cholesterol';
-  else if (hasVal(record.sgpt) && hasVal(record.sgot)) picked = 'SGPT & SGOT';
-  else if (hasVal(record.sgpt)) picked = 'SGPT';
-  else if (hasVal(record.sgot)) picked = 'SGOT';
-  else if (hasVal(record.creatinine)) picked = 'Serum Creatine';
-  else if (hasVal(record.bilirubin_qty) || hasVal(record.bilirubin)) picked = 'Total Bilirubine';
+  }
+
+  // 4. Check medical type keywords (Manual reports & packages)
+  if (!picked && mType) {
+    if (is10B && hasDrug) picked = 'Type 10 B with urine drug';
+    else if (is10B) picked = 'Type 10 B';
+    else if (mType.includes('type 7') || mType.includes('russia')) picked = 'Type 7';
+    else if (mType.includes('type 11') || mType.includes('colombo')) picked = 'Type 11';
+    else if (mType.includes('type 9')) picked = 'Type 9';
+    else if (mType.includes('type 16') || mType.includes('thype 16')) picked = 'type 16';
+    else if (mType.includes('shipping') || mType.includes('type 12')) picked = 'Shipping';
+    else if (mType.includes('hcg') || mType.includes('beta') || mType.includes('pregnancy')) {
+      if (mType.includes('fia') || mType.includes('concentration') || mType.includes('total')) {
+        picked = 'Total β - HCG Concentration';
+      } else {
+        picked = 'BETA H.C.G.';
+      }
+    }
+    else if (mType.includes('ufr') || mType.includes('urine full') || mType.includes('urinalysis')) picked = 'Urine Full Report';
+    else if (hasDrug || mType.includes('drug') || mType.includes('toxicology')) {
+      picked = mType.includes('5') ? 'Urine Drug Screening (5 Drugs)' : 'Urine Drug Screening (12 Drugs)';
+    }
+    else if (mType.includes('fbc') || mType.includes('full blood') || mType.includes('cbc') || mType.includes('haematology')) picked = 'Full Blood Count';
+    else if (mType.includes('hba1c') || mType.includes('haemoglobin a1c') || mType.includes('a1c')) picked = 'Haemoglobin A1C';
+    else if (mType.includes('hiv')) picked = 'HIV Ag & Ab Test';
+    else if (mType.includes('tb') || mType.includes('tuberculosis')) picked = 'Tuberculosis Rapid Test';
+    else if (mType.includes('brucella') || mType.includes('brucellosis')) picked = 'Brucellosis Test';
+    else if (mType.includes('lipid')) picked = 'Lipid Profile';
+    else if (mType.includes('creatinine') || mType.includes('creatine')) picked = 'Serum Creatine';
+    else if (mType.includes('bilirubin')) picked = 'Total Bilirubine';
+    else if (mType.includes('sgpt') && mType.includes('sgot')) picked = 'SGPT & SGOT';
+    else if (mType.includes('sgpt')) picked = 'SGPT';
+    else if (mType.includes('sgot')) picked = 'SGOT';
+    else if (mType.includes('fbs') || mType.includes('fasting')) picked = 'FBS';
+    else if (mType.includes('rbs') || mType.includes('random')) picked = 'RBS';
+    else if (mType.includes('cholesterol')) picked = 'Total Cholesterol';
+  }
+
+  // 5. Fallback to machine result values
+  if (!picked) {
+    if (is10B && hasDrug) picked = 'Type 10 B with urine drug';
+    else if (is10B) picked = 'Type 10 B';
+    else if (hasDrug) picked = 'Urine Drug Screening';
+    else if (hasVal(record.fbs)) picked = 'FBS';
+    else if (hasVal(record.rbs)) picked = 'RBS';
+    else if (hasVal(record.cholesterol)) picked = 'Total Cholesterol';
+    else if (hasVal(record.sgpt) && hasVal(record.sgot)) picked = 'SGPT & SGOT';
+    else if (hasVal(record.sgpt)) picked = 'SGPT';
+    else if (hasVal(record.sgot)) picked = 'SGOT';
+    else if (hasVal(record.creatinine)) picked = 'Serum Creatine';
+    else if (hasVal(record.bilirubin_qty) || hasVal(record.bilirubin)) picked = 'Total Bilirubine';
+  }
 
   if (picked) {
-    $('#test_name').value = picked;
+    // Sync report_type category dropdown
+    const typeSelect = $('#report_type');
+    const builtinPackages = ['Type 10 B', 'Type 10 B with urine drug', 'Type 11', 'Type 7', 'Shipping'];
+    if (builtinPackages.includes(picked)) {
+      if (typeSelect) typeSelect.value = picked;
+    } else {
+      const customPkg = (loadedPackages || []).find(p => !p.isBuiltin && p.name.toLowerCase() === picked.toLowerCase() && p.enabled !== false);
+      if (customPkg) {
+        picked = customPkg.name;
+        if (typeSelect) typeSelect.value = customPkg.name;
+      } else {
+        if (typeSelect) typeSelect.value = 'single';
+      }
+    }
+
+    const testSelect = $('#test_name');
+    if (testSelect) {
+      testSelect.value = picked;
+      if (testSelect.value !== picked) {
+        Array.from(testSelect.options).forEach(opt => {
+          if (opt.value.toLowerCase() === picked.toLowerCase() || opt.textContent.trim().toLowerCase().startsWith(picked.toLowerCase())) {
+            opt.selected = true;
+          }
+        });
+      }
+    }
     updateTest();
-  setupUrineDrugListeners();
+    setupUrineDrugListeners();
   }
 }
 
@@ -918,6 +1001,7 @@ function setPatient(record) {
     gender: record.gender || '',
     agency: record.agency_name || record.agency || '',
     specimen: record.specimen || 'Blood',
+    telephone: record.telephone || '',
     medical_type: record.medical_type_name || record.medical_type || record.package_name || '',
     medical_type_name: record.medical_type_name || record.medical_type || record.package_name || ''
   };
@@ -947,6 +1031,9 @@ function setPatient(record) {
   autoSelectLabTest(record);
   updatePreview();
   sendPatientToH360(true);
+  if (typeof checkPatientWhatsApp === 'function') {
+    checkPatientWhatsApp(record.telephone || '');
+  }
   // highlight removed
 }
 
@@ -2388,11 +2475,11 @@ function printReportBlob(blob, filename) {
   }, 1200);
 }
 
-async function download(url, ext, extraData = {}) {
+function buildReportPayload(extraData = {}) {
   const data = { ...collect(), ...extraData };
   if (!data.ref_no && !data.fname && !data.passport_no) {
     toast('Please enter at least a patient name or ref number');
-    return;
+    return null;
   }
   // Fallback: if test_name is empty but report_type is a package, use report_type
   if (!data.test_name && data.report_type && data.report_type !== 'single') {
@@ -2400,7 +2487,7 @@ async function download(url, ext, extraData = {}) {
   }
   if (!data.test_name) {
     toast('Select a test first');
-    return;
+    return null;
   }
   // Auto-fill test_result if empty (use default for the selected test)
   if (!data.test_result) {
@@ -2410,6 +2497,12 @@ async function download(url, ext, extraData = {}) {
       data.test_result = 'Negative';
     }
   }
+  return data;
+}
+
+async function download(url, ext, extraData = {}) {
+  const data = buildReportPayload(extraData);
+  if (!data) return;
   const isNoLetterhead = !!extraData.noLetterhead;
   const filename = reportFileName(data, ext, isNoLetterhead);
   toast('Generating ' + filename + '...');
@@ -3191,6 +3284,7 @@ function applySecurityStatusToUI(status) {
   const allowWord = !isLocked && (status.allowedExportFormats ? status.allowedExportFormats.word !== false : true);
 
   const pdfBtn = $('#pdfBtn');
+  const whatsappBtn = $('#whatsappBtn');
   const pdfPlainBtn = $('#pdfPlainBtn');
   const printPlainBtn = $('#printPlainBtn');
   const excelBtn = $('#excelBtn');
@@ -3200,8 +3294,16 @@ function applySecurityStatusToUI(status) {
     pdfBtn.disabled = !allowPdf;
     pdfBtn.title = allowPdf ? 'Export PDF' : (isLocked ? 'Locked by Super Admin' : 'PDF export disabled by Super Admin');
   }
+  if (whatsappBtn) {
+    whatsappBtn.disabled = !allowPdf;
+    whatsappBtn.title = allowPdf ? 'Send PDF report via WhatsApp to the system phone number' : (isLocked ? 'Locked by Super Admin' : 'PDF export disabled by Super Admin');
+  }
   if (pdfPlainBtn) {
     pdfPlainBtn.disabled = !allowPdf;
+  }
+  const waLhWrap = $('#waLetterheadWrap');
+  if (waLhWrap) {
+    waLhWrap.hidden = status.allowNoLetterhead === false;
   }
   if (printPlainBtn) {
     printPlainBtn.disabled = !allowPdf;
@@ -4344,3 +4446,422 @@ if (document.readyState === 'loading') {
   });
 
   $('#prevExcelBtnType11')?.addEventListener('click', () => $('#excelBtn')?.click());
+
+// ==========================================
+// WHATSAPP PDF REPORT SHARING & CHECKER
+// ==========================================
+let whatsappGatewayStatus = {
+  configured: false,
+  provider: 'none',
+  canCheckNumber: false,
+  defaultCountryCode: '94',
+  messageTemplate: 'Dear {name},\nPlease find attached your NeoSys Medicare Laboratory Report ({test}) - Ref: {ref}.\n\nNeoSys Medicare Laboratory'
+};
+let latestWhatsAppCheck = null;
+
+async function fetchWhatsAppStatus() {
+  try {
+    const res = await fetch('/api/whatsapp/status');
+    if (res.ok) {
+      const json = await res.json();
+      if (json && json.ok) whatsappGatewayStatus = json;
+    }
+  } catch (err) {
+    console.warn('WhatsApp status fetch failed:', err);
+  }
+}
+
+function renderPatientWaBadge(checkResult) {
+  const badge = $('#patientWaBadge');
+  const btnLabel = $('#whatsappBtnLabel');
+  if (!badge) return;
+
+  if (!checkResult) {
+    badge.hidden = true;
+    if (btnLabel) btnLabel.textContent = 'Send WhatsApp';
+    return;
+  }
+
+  badge.hidden = false;
+  badge.className = 'wa-status-pill';
+
+  if (!checkResult.validFormat) {
+    badge.classList.add('wa-warn');
+    badge.textContent = checkResult.message || 'No WhatsApp number';
+    if (btnLabel) btnLabel.textContent = 'Send WhatsApp';
+    return;
+  }
+
+  if (checkResult.whatsappExists === true) {
+    badge.classList.add('wa-ok');
+    badge.textContent = `✓ On WhatsApp (${checkResult.displayPhone})`;
+    if (btnLabel) btnLabel.textContent = `WhatsApp PDF`;
+  } else if (checkResult.whatsappExists === false) {
+    badge.classList.add('wa-err');
+    badge.textContent = `✕ Not on WhatsApp (${checkResult.displayPhone})`;
+    if (btnLabel) btnLabel.textContent = 'Not on WhatsApp';
+  } else if (checkResult.isMobile) {
+    badge.classList.add('wa-ok');
+    badge.textContent = `✓ WhatsApp Ready (${checkResult.displayPhone})`;
+    if (btnLabel) btnLabel.textContent = 'Send WhatsApp';
+  } else {
+    badge.classList.add('wa-warn');
+    badge.textContent = `⚠ Landline (${checkResult.displayPhone})`;
+    if (btnLabel) btnLabel.textContent = 'Send WhatsApp';
+  }
+}
+
+async function checkPatientWhatsApp(rawPhone) {
+  const badge = $('#patientWaBadge');
+  const cleanPhone = String(rawPhone || '').trim();
+  if (!cleanPhone) {
+    latestWhatsAppCheck = { validFormat: false, whatsappExists: false, message: 'No phone in NeoSys' };
+    renderPatientWaBadge(latestWhatsAppCheck);
+    return latestWhatsAppCheck;
+  }
+
+  if (badge) {
+    badge.hidden = false;
+    badge.className = 'wa-status-pill wa-checking';
+    badge.textContent = 'Checking WhatsApp...';
+  }
+
+  try {
+    const res = await fetch('/api/whatsapp/check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: cleanPhone })
+    });
+    const data = await res.json();
+    latestWhatsAppCheck = data;
+    renderPatientWaBadge(data);
+    return data;
+  } catch (err) {
+    latestWhatsAppCheck = null;
+    renderPatientWaBadge(null);
+    return null;
+  }
+}
+
+function buildDefaultWhatsAppMessage(data) {
+  const tpl = whatsappGatewayStatus.messageTemplate || 'Dear {name},\nPlease find attached your NeoSys Medicare Laboratory Report ({test}) - Ref: {ref}.\n\nNeoSys Medicare Laboratory';
+  const pName = (data.full_name || data.fname || 'Patient').trim();
+  const ref = cleanRefNo(data.ref_no || '') || data.ref_no || '-';
+  const tName = data.test_name || 'Laboratory Report';
+  return tpl
+    .replace(/\{name\}/gi, pName)
+    .replace(/\{ref\}/gi, ref)
+    .replace(/\{test\}/gi, tName)
+    .replace(/\{passport\}/gi, data.passport_no || '-')
+    .replace(/\{date\}/gi, data.medical_date || '');
+}
+
+function canSharePdfFile() {
+  try {
+    if (!navigator.share || !navigator.canShare) return false;
+    const dummy = new File([new Uint8Array([37, 80, 68, 70])], 'report.pdf', { type: 'application/pdf' });
+    return navigator.canShare({ files: [dummy] });
+  } catch {
+    return false;
+  }
+}
+
+function renderModalCheckBanner(res) {
+  const banner = $('#waModalCheckBanner');
+  const directBtn = $('#waDirectSendBtn');
+  if (!banner) return;
+
+  banner.className = 'wa-check-banner';
+  if (!res) {
+    banner.textContent = 'Enter a phone number and click Check Number.';
+    if (directBtn) directBtn.disabled = false;
+    return;
+  }
+
+  if (!res.validFormat) {
+    banner.classList.add('wa-err');
+    banner.textContent = `✕ ${res.message || 'No valid telephone number found in system.'}`;
+    if (directBtn) directBtn.disabled = true;
+    return;
+  }
+
+  if (res.whatsappExists === true) {
+    banner.classList.add('wa-ok');
+    banner.textContent = `✓ Verified on WhatsApp: ${res.displayPhone} (Ready to send PDF)`;
+    if (directBtn) directBtn.disabled = false;
+  } else if (res.whatsappExists === false) {
+    banner.classList.add('wa-err');
+    banner.textContent = `✕ ${res.displayPhone} is NOT registered on WhatsApp. Please verify or enter another number.`;
+    if (directBtn) directBtn.disabled = true;
+  } else if (res.isMobile) {
+    banner.classList.add('wa-ok');
+    banner.textContent = `✓ System mobile formatted: ${res.displayPhone} (${whatsappGatewayStatus.configured ? 'Ready' : 'WhatsApp Web / Share ready'})`;
+    if (directBtn) directBtn.disabled = false;
+  } else {
+    banner.classList.add('wa-warn');
+    banner.textContent = `⚠ ${res.displayPhone} appears to be a landline number — WhatsApp may not be active on it.`;
+    if (directBtn) directBtn.disabled = false;
+  }
+}
+
+async function openWhatsAppModal() {
+  const data = buildReportPayload();
+  if (!data) return;
+
+  await fetchWhatsAppStatus();
+
+  const modal = $('#whatsappModal');
+  if (!modal) return;
+
+  $('#waPatientName').textContent = data.full_name || data.fname || 'Patient';
+  $('#waRefNo').textContent = cleanRefNo(data.ref_no || '') || data.ref_no || '-';
+  $('#waTestName').textContent = data.test_name || '-';
+
+  const phoneInput = $('#waPhoneInput');
+  const sysPhone = (data.telephone || currentPatientRecord?.telephone || '').trim();
+  if (phoneInput) phoneInput.value = sysPhone;
+
+  const captionInput = $('#waCaptionInput');
+  if (captionInput) captionInput.value = buildDefaultWhatsAppMessage(data);
+
+  const resultNotice = $('#waSendResultNotice');
+  if (resultNotice) {
+    resultNotice.hidden = true;
+    resultNotice.textContent = '';
+  }
+
+  const directBtn = $('#waDirectSendBtn');
+  if (directBtn) directBtn.hidden = !whatsappGatewayStatus.configured;
+
+  const shareBtn = $('#waDeviceShareBtn');
+  if (shareBtn) shareBtn.hidden = !canSharePdfFile();
+
+  const noLhChk = $('#waNoLetterheadChk');
+  if (noLhChk && cachedSecurityStatus?.allowNoLetterhead === false) {
+    noLhChk.checked = false;
+  }
+
+  modal.hidden = false;
+
+  const checkBanner = $('#waModalCheckBanner');
+  if (checkBanner) {
+    checkBanner.className = 'wa-check-banner';
+    checkBanner.textContent = sysPhone ? 'Checking phone number...' : 'No telephone number in system record. Enter a WhatsApp mobile number above.';
+  }
+  if (sysPhone) {
+    const chk = await checkPatientWhatsApp(sysPhone);
+    renderModalCheckBanner(chk);
+  } else {
+    renderModalCheckBanner({ validFormat: false, message: 'No telephone number in system record.' });
+  }
+}
+
+function closeWhatsAppModal() {
+  const modal = $('#whatsappModal');
+  if (modal) modal.hidden = true;
+}
+
+$('#whatsappBtn')?.addEventListener('click', openWhatsAppModal);
+$('#waModalCloseBtn')?.addEventListener('click', closeWhatsAppModal);
+$('#waCancelBtn')?.addEventListener('click', closeWhatsAppModal);
+$('#whatsappModal')?.addEventListener('click', e => {
+  if (e.target.id === 'whatsappModal') closeWhatsAppModal();
+});
+
+$('#waRecheckBtn')?.addEventListener('click', async () => {
+  const phone = $('#waPhoneInput')?.value?.trim() || '';
+  const banner = $('#waModalCheckBanner');
+  if (banner) {
+    banner.className = 'wa-check-banner';
+    banner.textContent = 'Checking WhatsApp availability...';
+  }
+  const chk = await checkPatientWhatsApp(phone);
+  renderModalCheckBanner(chk);
+});
+
+$('#waDirectSendBtn')?.addEventListener('click', async () => {
+  const noLetterhead = Boolean($('#waNoLetterheadChk')?.checked);
+  const data = buildReportPayload({ noLetterhead });
+  if (!data) return;
+
+  const phone = $('#waPhoneInput')?.value?.trim() || '';
+  const caption = $('#waCaptionInput')?.value?.trim() || '';
+  const notice = $('#waSendResultNotice');
+  const btn = $('#waDirectSendBtn');
+
+  if (!phone) {
+    if (notice) {
+      notice.hidden = false;
+      notice.className = 'wa-check-banner wa-err';
+      notice.textContent = 'Please enter a valid WhatsApp phone number.';
+    }
+    return;
+  }
+
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Sending PDF...';
+  if (notice) notice.hidden = true;
+
+  try {
+    const resp = await fetch(`/api/whatsapp/send${noLetterhead ? '?letterhead=false' : ''}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...data,
+        whatsapp_phone: phone,
+        whatsapp_caption: caption,
+        noLetterhead
+      })
+    });
+    const json = await resp.json();
+    if (!resp.ok || !json.ok) {
+      if (notice) {
+        notice.hidden = false;
+        notice.className = 'wa-check-banner wa-err';
+        notice.textContent = `✕ ${json.error || 'Failed to send PDF via WhatsApp'}`;
+      }
+      toast(json.error || 'WhatsApp send failed');
+      return;
+    }
+
+    if (notice) {
+      notice.hidden = false;
+      notice.className = 'wa-check-banner wa-ok';
+      notice.textContent = `✓ ${json.message || 'PDF report sent via WhatsApp!'}`;
+    }
+    toast(json.message || 'PDF report sent via WhatsApp!');
+    markReportAsPrinted();
+  } catch (err) {
+    if (notice) {
+      notice.hidden = false;
+      notice.className = 'wa-check-banner wa-err';
+      notice.textContent = `✕ Error: ${err.message}`;
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+});
+
+async function generatePdfBlobForWhatsApp(noLetterhead) {
+  const data = buildReportPayload({ noLetterhead });
+  if (!data) return null;
+  const filename = reportFileName(data, 'pdf', noLetterhead);
+  const resp = await fetch(`/api/export/pdf${noLetterhead ? '?letterhead=false' : ''}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  });
+  if (!resp.ok) {
+    let errMsg = 'Failed to generate PDF';
+    try {
+      const errJson = await resp.json();
+      if (errJson?.error) errMsg = errJson.error;
+    } catch {}
+    throw new Error(errMsg);
+  }
+  const blob = await resp.blob();
+  return { blob, filename, data };
+}
+
+$('#waDeviceShareBtn')?.addEventListener('click', async () => {
+  const noLetterhead = Boolean($('#waNoLetterheadChk')?.checked);
+  const caption = $('#waCaptionInput')?.value?.trim() || '';
+  const notice = $('#waSendResultNotice');
+  const btn = $('#waDeviceShareBtn');
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Preparing PDF...';
+
+  try {
+    const res = await generatePdfBlobForWhatsApp(noLetterhead);
+    if (!res) return;
+    const file = new File([res.blob], res.filename, { type: 'application/pdf' });
+    await navigator.share({
+      files: [file],
+      title: res.filename,
+      text: caption
+    });
+    markReportAsPrinted();
+    if (notice) {
+      notice.hidden = false;
+      notice.className = 'wa-check-banner wa-ok';
+      notice.textContent = `✓ Shared ${res.filename}`;
+    }
+  } catch (err) {
+    if (err.name !== 'AbortError' && notice) {
+      notice.hidden = false;
+      notice.className = 'wa-check-banner wa-err';
+      notice.textContent = `✕ Share failed: ${err.message}`;
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+});
+
+$('#waWebSendBtn')?.addEventListener('click', async () => {
+  const noLetterhead = Boolean($('#waNoLetterheadChk')?.checked);
+  const phone = $('#waPhoneInput')?.value?.trim() || '';
+  const caption = $('#waCaptionInput')?.value?.trim() || '';
+  const notice = $('#waSendResultNotice');
+  const btn = $('#waWebSendBtn');
+
+  const chk = await checkPatientWhatsApp(phone);
+  renderModalCheckBanner(chk);
+
+  if (!chk || !chk.validFormat || !chk.formattedPhone) {
+    if (notice) {
+      notice.hidden = false;
+      notice.className = 'wa-check-banner wa-err';
+      notice.textContent = `✕ ${chk?.message || 'Enter a valid WhatsApp phone number first.'}`;
+    }
+    return;
+  }
+  if (chk.whatsappExists === false) {
+    if (notice) {
+      notice.hidden = false;
+      notice.className = 'wa-check-banner wa-err';
+      notice.textContent = `✕ ${chk.displayPhone} is not registered on WhatsApp.`;
+    }
+    return;
+  }
+
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Generating PDF...';
+
+  try {
+    const res = await generatePdfBlobForWhatsApp(noLetterhead);
+    if (!res) return;
+
+    saveViaStandardDownload(res.blob, res.filename);
+    try {
+      if (navigator.clipboard && caption) {
+        await navigator.clipboard.writeText(caption);
+      }
+    } catch {}
+
+    const waUrl = `https://wa.me/${encodeURIComponent(chk.formattedPhone)}?text=${encodeURIComponent(caption)}`;
+    window.open(waUrl, '_blank', 'noopener');
+
+    if (notice) {
+      notice.hidden = false;
+      notice.className = 'wa-check-banner wa-ok';
+      notice.textContent = `✓ Downloaded "${res.filename}" & opened WhatsApp for ${chk.displayPhone}. Attach the downloaded PDF in the opened chat to send.`;
+    }
+    toast(`PDF downloaded! Attach ${res.filename} in WhatsApp.`);
+  } catch (err) {
+    if (notice) {
+      notice.hidden = false;
+      notice.className = 'wa-check-banner wa-err';
+      notice.textContent = `✕ ${err.message}`;
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+});
+
+fetchWhatsAppStatus();

@@ -285,13 +285,29 @@ function renderTicketsTable(records) {
         <td>
           <span class="status-pill-minted"><span class="status-dot-green"></span>${escapeHtml(r.status || 'Verified')}</span>
         </td>
+        <td style="text-align:center;">
+          <button type="button" class="btn btn-danger btn-xs btn-del-record" data-id="${escapeHtml(r.id)}" title="Delete report record" style="padding:4px 8px; font-size:11px; background:#fee2e2; color:#b91c1c; border:1px solid #fecaca; border-radius:5px; cursor:pointer;">
+            🗑️
+          </button>
+        </td>
       </tr>
     `;
   }).join('');
 
+  // Delete button click
+  tbody.querySelectorAll('.btn-del-record').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = btn.getAttribute('data-id');
+      const rec = records.find(x => x.id === id);
+      deleteReportRecord(id, rec?.patientName || rec?.ref);
+    });
+  });
+
   // Row click event -> open detail modal
   tbody.querySelectorAll('tr[data-record-id]').forEach(row => {
-    row.addEventListener('click', () => {
+    row.addEventListener('click', (e) => {
+      if (e.target.closest('.btn-del-record')) return;
       const id = row.getAttribute('data-record-id');
       const rec = records.find(x => x.id === id);
       if (rec) openRecordDetailModal(rec);
@@ -378,7 +394,36 @@ function openRecordDetailModal(rec) {
     </div>
   `;
 
+  const delBtn = $('#modalDeleteRecordBtn');
+  if (delBtn) {
+    delBtn.onclick = async () => {
+      await deleteReportRecord(rec.id, rec.patientName || rec.ref);
+      modal.style.display = 'none';
+    };
+  }
+
   modal.style.display = 'flex';
+}
+
+async function deleteReportRecord(id, label = '') {
+  if (!confirm(`Are you sure you want to permanently delete report record ${label ? `for "${label}"` : ''}?`)) return;
+  try {
+    const res = await fetch(`/api/reports/history/${id}`, {
+      method: 'DELETE',
+      headers: {
+        'Authorization': `Bearer ${adminAuthToken}`
+      }
+    });
+    const data = await res.json();
+    if (data.ok) {
+      showToast('Report record deleted successfully');
+      await loadTicketsHistory();
+    } else {
+      alert(data.error || 'Failed to delete report record');
+    }
+  } catch (err) {
+    alert('Error deleting report record: ' + err.message);
+  }
 }
 
 function exportTicketsToCSV(records) {
@@ -563,6 +608,27 @@ function renderDashboard(config) {
   if ($('#allowExcelToggle')) $('#allowExcelToggle').checked = config.allowedExportFormats?.excel !== false;
   if ($('#allowWordToggle')) $('#allowWordToggle').checked = config.allowedExportFormats?.word !== false;
   if ($('#allowNoLetterheadToggle')) $('#allowNoLetterheadToggle').checked = config.allowNoLetterhead !== false;
+
+  // 5.4b WhatsApp Gateway Config
+  const wa = config.whatsapp || {};
+  if ($('#waEnabledToggle')) $('#waEnabledToggle').checked = Boolean(wa.enabled);
+  if ($('#waProviderSelect')) $('#waProviderSelect').value = wa.provider || 'none';
+  if ($('#waCountryCodeInput')) $('#waCountryCodeInput').value = wa.defaultCountryCode || '94';
+  if ($('#waApiUrlInput')) $('#waApiUrlInput').value = wa.apiUrl || '';
+  if ($('#waInstanceIdInput')) $('#waInstanceIdInput').value = wa.instanceId || '';
+  if ($('#waPhoneNumberIdInput')) $('#waPhoneNumberIdInput').value = wa.phoneNumberId || '';
+  if ($('#waApiTokenInput')) $('#waApiTokenInput').value = '';
+  if ($('#waTokenStatusBadge')) {
+    $('#waTokenStatusBadge').textContent = wa.hasToken ? '(Token saved)' : '(Not set)';
+    $('#waTokenStatusBadge').style.color = wa.hasToken ? '#0f766e' : '#94a3b8';
+  }
+  if ($('#waMessageTemplateInput')) {
+    $('#waMessageTemplateInput').value = wa.messageTemplate || 'Dear {name},\nPlease find attached your NeoSys Medicare Laboratory Report ({test}) - Ref: {ref}.\n\nNeoSys Medicare Laboratory';
+  }
+  if ($('#waEnvNotice')) $('#waEnvNotice').style.display = wa.envManaged ? 'block' : 'none';
+  if ($('#waModeBadge')) {
+    $('#waModeBadge').textContent = (wa.enabled && wa.provider !== 'none') ? `Gateway: ${wa.provider.toUpperCase()}` : 'Built-in Web / Share';
+  }
 
   // 5.5 Audit Log
   renderAuditLog(config.auditLog || []);
@@ -982,6 +1048,16 @@ async function saveSecurityPolicy(silent = false) {
       word: $('#allowWordToggle')?.checked ?? true
     },
     allowNoLetterhead: $('#allowNoLetterheadToggle')?.checked ?? true,
+    whatsapp: {
+      enabled: $('#waEnabledToggle')?.checked ?? false,
+      provider: $('#waProviderSelect')?.value || 'none',
+      defaultCountryCode: $('#waCountryCodeInput')?.value?.trim() || '94',
+      apiUrl: $('#waApiUrlInput')?.value?.trim() || '',
+      instanceId: $('#waInstanceIdInput')?.value?.trim() || '',
+      phoneNumberId: $('#waPhoneNumberIdInput')?.value?.trim() || '',
+      apiToken: $('#waApiTokenInput')?.value?.trim() || '',
+      messageTemplate: $('#waMessageTemplateInput')?.value || ''
+    },
     testPermissions: updatedTestPermissions
   };
 
@@ -1017,6 +1093,49 @@ async function saveSecurityPolicy(silent = false) {
 }
 
 $('#savePolicyBtn')?.addEventListener('click', () => saveSecurityPolicy(false));
+$('#saveWhatsAppBtn')?.addEventListener('click', async () => {
+  await saveSecurityPolicy(false);
+  await loadDashboard();
+});
+$('#testWhatsAppBtn')?.addEventListener('click', async () => {
+  if (!adminAuthToken) return;
+  const notice = $('#waTestNotice');
+  const phone = $('#waTestPhoneInput')?.value?.trim() || '0770000000';
+  if (notice) {
+    notice.className = 'notice-alert';
+    notice.style.display = 'block';
+    notice.textContent = 'Testing WhatsApp configuration...';
+  }
+  try {
+    const res = await fetch('/api/admin/whatsapp/test', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${adminAuthToken}`
+      },
+      body: JSON.stringify({ phone })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      if (notice) {
+        notice.className = 'notice-alert error';
+        notice.textContent = data.error || 'WhatsApp test failed';
+      }
+      return;
+    }
+    if (notice) {
+      notice.className = 'notice-alert success';
+      notice.textContent = data.configured
+        ? `${data.provider.toUpperCase()}: ${data.check?.message || 'Connected'}`
+        : (data.message || 'Web / Share mode active');
+    }
+  } catch (err) {
+    if (notice) {
+      notice.className = 'notice-alert error';
+      notice.textContent = 'Test failed: ' + err.message;
+    }
+  }
+});
 
 // 12. Password & PIN Update
 $('#passwordChangeForm')?.addEventListener('submit', async e => {

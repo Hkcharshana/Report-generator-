@@ -299,6 +299,13 @@
             <label>Issued Time</label>
             <strong data-show="report_time">—</strong>
           </div>
+          <div class="wide">
+            <label>Telephone / WhatsApp</label>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <strong data-show="telephone">—</strong>
+              <span id="patientWaBadge" class="wa-status-pill" hidden></span>
+            </div>
+          </div>
         </div>
 
         <div class="h360-panel">
@@ -334,6 +341,7 @@
         <input type="hidden" name="medical_date">
         <input type="hidden" name="specimen">
         <input type="hidden" name="report_time">
+        <input type="hidden" name="telephone">
         <input type="hidden" name="test_method" value="Erba Mannheim Fully Auto Analyzer">
         <input type="hidden" name="result_note" id="result_note" value="">
         <input type="hidden" name="reference_range">
@@ -1718,6 +1726,10 @@
           </div>
           <div class="preview-actions">
             <button class="btn pdf" id="pdfBtn">Download PDF</button>
+            <button class="btn whatsapp-btn" id="whatsappBtn" title="Send PDF report via WhatsApp using system telephone number">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:middle;margin-right:5px;"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.79 14.12c-.24.68-1.41 1.3-1.95 1.38-.51.08-1.15.11-1.85-.11-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.27-5.06-4.47-.15-.2-1.21-1.61-1.21-3.07 0-1.46.76-2.18 1.03-2.48.27-.3.59-.37.79-.37.2 0 .39 0 .56.01.18.01.42-.07.66.5.24.59.83 2.02.9 2.17.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.31.39-.44.52-.15.15-.3.31-.13.61.17.3.76 1.25 1.63 2.02 1.12.99 2.06 1.3 2.36 1.45.3.15.47.12.64-.08.17-.2.74-.86.94-1.16.2-.3.39-.25.66-.15.27.1 1.72.81 2.01.96.3.15.49.22.56.34.07.12.07.7-.17 1.38z"/></svg>
+              <span id="whatsappBtnLabel">Send WhatsApp</span>
+            </button>
             <button class="btn pdf-plain" id="pdfPlainBtn" title="Download report without letterhead artwork (for pre-printed paper)">Download PDF (No Letterhead)</button>
             <button class="btn print-plain" id="printPlainBtn" title="Print report without letterhead artwork (for pre-printed paper)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Print (No Letterhead)</button>
             <button class="btn excel" id="excelBtn">Download Excel</button>
@@ -2559,7 +2571,65 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261112-v3"></script>
+  <!-- WhatsApp PDF Send Modal -->
+  <div id="whatsappModal" class="wa-modal-backdrop" hidden>
+    <div class="wa-modal-card" role="dialog" aria-modal="true" aria-labelledby="waModalTitle">
+      <div class="wa-modal-head">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span class="wa-modal-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.79 14.12c-.24.68-1.41 1.3-1.95 1.38-.51.08-1.15.11-1.85-.11-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.27-5.06-4.47-.15-.2-1.21-1.61-1.21-3.07 0-1.46.76-2.18 1.03-2.48.27-.3.59-.37.79-.37.2 0 .39 0 .56.01.18.01.42-.07.66.5.24.59.83 2.02.9 2.17.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.31.39-.44.52-.15.15-.3.31-.13.61.17.3.76 1.25 1.63 2.02 1.12.99 2.06 1.3 2.36 1.45.3.15.47.12.64-.08.17-.2.74-.86.94-1.16.2-.3.39-.25.66-.15.27.1 1.72.81 2.01.96.3.15.49.22.56.34.07.12.07.7-.17 1.38z"/></svg>
+          </span>
+          <div>
+            <h3 id="waModalTitle" style="margin:0; font-size:16px; color:#0f2429;">Send PDF Report via WhatsApp</h3>
+            <p id="waModalSub" style="margin:2px 0 0; font-size:12px; color:#5e777e;">Verify patient's WhatsApp number &amp; deliver PDF</p>
+          </div>
+        </div>
+        <button type="button" id="waModalCloseBtn" class="wa-modal-close" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="wa-modal-body">
+        <div class="wa-summary-strip" id="waSummaryStrip">
+          <div><span>Patient</span><strong id="waPatientName">—</strong></div>
+          <div><span>Ref No</span><strong id="waRefNo">—</strong></div>
+          <div><span>Report</span><strong id="waTestName">—</strong></div>
+        </div>
+
+        <div class="field" style="margin-top:12px;">
+          <label for="waPhoneInput" style="font-weight:700;">Patient Telephone / WhatsApp Number</label>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input type="text" id="waPhoneInput" placeholder="e.g. 0771234567 or +94771234567" style="flex:1;">
+            <button type="button" class="btn secondary btn-xs" id="waRecheckBtn" style="white-space:nowrap;">Check Number</button>
+          </div>
+          <div id="waModalCheckBanner" class="wa-check-banner" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="field" id="waLetterheadWrap" style="margin-top:10px;">
+          <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:12.5px; font-weight:600;">
+            <input type="checkbox" id="waNoLetterheadChk" style="width:16px; height:16px; accent-color:#0d9488;">
+            <span>Send without letterhead (plain paper format)</span>
+          </label>
+        </div>
+
+        <div class="field" style="margin-top:10px;">
+          <label for="waCaptionInput" style="font-weight:700;">WhatsApp Message</label>
+          <textarea id="waCaptionInput" rows="3" placeholder="Message sent with the PDF report..."></textarea>
+        </div>
+
+        <div id="waSendResultNotice" class="wa-check-banner" hidden style="margin-top:10px;"></div>
+      </div>
+
+      <div class="wa-modal-foot">
+        <button type="button" class="btn secondary" id="waCancelBtn">Close</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+          <button type="button" class="btn whatsapp-btn" id="waDirectSendBtn" hidden>Send PDF Directly</button>
+          <button type="button" class="btn pdf-plain" id="waDeviceShareBtn" hidden>Share PDF File</button>
+          <button type="button" class="btn whatsapp-btn" id="waWebSendBtn">Download PDF &amp; Open WhatsApp</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=20261205-wa1"></script>
 </body>
 </html>
 
