@@ -612,6 +612,7 @@ function renderDashboard(config) {
   // 5.4b WhatsApp Gateway Config
   const wa = config.whatsapp || {};
   if ($('#waEnabledToggle')) $('#waEnabledToggle').checked = Boolean(wa.enabled);
+  if ($('#waSenderPhoneInput')) $('#waSenderPhoneInput').value = wa.senderPhone || '+94 75 577 6774';
   if ($('#waProviderSelect')) $('#waProviderSelect').value = wa.provider || 'none';
   if ($('#waCountryCodeInput')) $('#waCountryCodeInput').value = wa.defaultCountryCode || '94';
   if ($('#waApiUrlInput')) $('#waApiUrlInput').value = wa.apiUrl || '';
@@ -1050,6 +1051,7 @@ async function saveSecurityPolicy(silent = false) {
     allowNoLetterhead: $('#allowNoLetterheadToggle')?.checked ?? true,
     whatsapp: {
       enabled: $('#waEnabledToggle')?.checked ?? false,
+      senderPhone: $('#waSenderPhoneInput')?.value?.trim() || '+94 75 577 6774',
       provider: $('#waProviderSelect')?.value || 'none',
       defaultCountryCode: $('#waCountryCodeInput')?.value?.trim() || '94',
       apiUrl: $('#waApiUrlInput')?.value?.trim() || '',

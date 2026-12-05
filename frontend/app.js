@@ -4453,6 +4453,7 @@ if (document.readyState === 'loading') {
 let whatsappGatewayStatus = {
   configured: false,
   provider: 'none',
+  senderPhone: '+94 75 577 6774',
   canCheckNumber: false,
   defaultCountryCode: '94',
   messageTemplate: 'Dear {name},\nPlease find attached your NeoSys Medicare Laboratory Report ({test}) - Ref: {ref}.\n\nNeoSys Medicare Laboratory'
@@ -4613,9 +4614,18 @@ async function openWhatsAppModal() {
   const modal = $('#whatsappModal');
   if (!modal) return;
 
+  $('#waSenderPhoneDisplay').textContent = whatsappGatewayStatus.senderPhone || '+94 75 577 6774';
   $('#waPatientName').textContent = data.full_name || data.fname || 'Patient';
   $('#waRefNo').textContent = cleanRefNo(data.ref_no || '') || data.ref_no || '-';
   $('#waTestName').textContent = data.test_name || '-';
+
+  const subEl = $('#waModalSub');
+  if (subEl) {
+    const sender = whatsappGatewayStatus.senderPhone || '+94 75 577 6774';
+    subEl.textContent = whatsappGatewayStatus.configured
+      ? `Sending directly via ${sender} (${whatsappGatewayStatus.provider.toUpperCase()})`
+      : `Clinic WhatsApp: ${sender} — keep ${sender} logged into WhatsApp Web / Desktop`;
+  }
 
   const phoneInput = $('#waPhoneInput');
   const sysPhone = (data.telephone || currentPatientRecord?.telephone || '').trim();
@@ -4846,10 +4856,11 @@ $('#waWebSendBtn')?.addEventListener('click', async () => {
     const waUrl = `https://wa.me/${encodeURIComponent(chk.formattedPhone)}?text=${encodeURIComponent(caption)}`;
     window.open(waUrl, '_blank', 'noopener');
 
+    const sender = whatsappGatewayStatus.senderPhone || '+94 75 577 6774';
     if (notice) {
       notice.hidden = false;
       notice.className = 'wa-check-banner wa-ok';
-      notice.textContent = `✓ Downloaded "${res.filename}" & opened WhatsApp for ${chk.displayPhone}. Attach the downloaded PDF in the opened chat to send.`;
+      notice.textContent = `✓ Downloaded "${res.filename}" & opened WhatsApp chat for ${chk.displayPhone}. Send from ${sender} by attaching the downloaded PDF in WhatsApp.`;
     }
     toast(`PDF downloaded! Attach ${res.filename} in WhatsApp.`);
   } catch (err) {

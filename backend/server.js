@@ -841,7 +841,8 @@ const DEFAULT_SECURITY_CONFIG = {
   allowNoLetterhead: true,
   whatsapp: {
     enabled: false,
-    provider: 'none', // 'none' | 'greenapi' | 'ultramsg' | 'evolution' | 'meta'
+    provider: 'none', // 'none' | 'greenapi' | 'ultramsg' | 'evolution' | 'meta' | 'bridge'
+    senderPhone: '+94 75 577 6774',
     apiUrl: '',
     instanceId: '',
     apiToken: '',
@@ -1266,6 +1267,7 @@ app.get('/api/admin/config', (req, res) => {
       whatsapp: {
         enabled: Boolean(wa.enabled),
         provider: wa.provider || 'none',
+        senderPhone: wa.senderPhone || '+94 75 577 6774',
         apiUrl: wa.apiUrl || '',
         instanceId: wa.instanceId || '',
         phoneNumberId: wa.phoneNumberId || '',
@@ -1303,6 +1305,7 @@ app.post('/api/admin/config', (req, res) => {
       ...cur,
       enabled: typeof whatsapp.enabled === 'boolean' ? whatsapp.enabled : Boolean(cur.enabled),
       provider: typeof whatsapp.provider === 'string' ? whatsapp.provider.trim().toLowerCase() : (cur.provider || 'none'),
+      senderPhone: typeof whatsapp.senderPhone === 'string' && whatsapp.senderPhone.trim() ? whatsapp.senderPhone.trim() : (cur.senderPhone || '+94 75 577 6774'),
       apiUrl: typeof whatsapp.apiUrl === 'string' ? whatsapp.apiUrl.trim().replace(/\/+$/, '') : (cur.apiUrl || ''),
       instanceId: typeof whatsapp.instanceId === 'string' ? whatsapp.instanceId.trim() : (cur.instanceId || ''),
       phoneNumberId: typeof whatsapp.phoneNumberId === 'string' ? whatsapp.phoneNumberId.trim() : (cur.phoneNumberId || ''),
@@ -7229,6 +7232,7 @@ function getWhatsAppConfig() {
   return {
     enabled: Boolean(enabled && provider !== 'none'),
     provider,
+    senderPhone: (process.env.WHATSAPP_SENDER_PHONE || stored.senderPhone || defaults.senderPhone || '+94 75 577 6774').trim(),
     apiUrl: (process.env.WHATSAPP_API_URL || stored.apiUrl || '').trim().replace(/\/+$/, ''),
     instanceId: (process.env.WHATSAPP_INSTANCE_ID || stored.instanceId || '').trim(),
     apiToken: (process.env.WHATSAPP_API_TOKEN || stored.apiToken || '').trim(),
@@ -7445,6 +7449,33 @@ async function checkNumberOnWhatsApp(parsed, waConfig) {
         message: `Meta Cloud API configured (${parsed.display}) — verified during delivery`
       };
     }
+
+    if (waConfig.provider === 'bridge') {
+      if (!waConfig.apiUrl) {
+        return { ...base, canCheckNumber: false, whatsappExists: null, message: 'WhatsApp Bridge URL is missing' };
+      }
+      const headers = { 'Content-Type': 'application/json' };
+      if (waConfig.apiToken) headers['Authorization'] = `Bearer ${waConfig.apiToken}`;
+      const resp = await fetch(`${waConfig.apiUrl}/check`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ phone: parsed.cleaned, senderPhone: waConfig.senderPhone }),
+        signal: AbortSignal.timeout(12000)
+      });
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        return { ...base, canCheckNumber: true, whatsappExists: null, message: json.error || `Bridge error (${resp.status})` };
+      }
+      const exists = typeof json.exists === 'boolean' ? json.exists : (typeof json.whatsappExists === 'boolean' ? json.whatsappExists : null);
+      return {
+        ...base,
+        canCheckNumber: true,
+        whatsappExists: exists,
+        message: exists === true
+          ? `Active on WhatsApp (${parsed.display})`
+          : (exists === false ? `${parsed.display} is NOT registered on WhatsApp` : (json.message || `Ready (${parsed.display})`))
+      };
+    }
   } catch (err) {
     return { ...base, canCheckNumber: true, whatsappExists: null, message: `WhatsApp check failed: ${err.message}` };
   }
@@ -7570,16 +7601,42 @@ async function sendPdfViaWhatsAppGateway({ pdfBuffer, filename, parsedPhone, cap
     return { messageId: msgJson.messages[0].id, provider: 'meta' };
   }
 
+  if (waConfig.provider === 'bridge') {
+    if (!waConfig.apiUrl) {
+      throw new Error('WhatsApp Bridge URL is required');
+    }
+    const headers = { 'Content-Type': 'application/json' };
+    if (waConfig.apiToken) headers['Authorization'] = `Bearer ${waConfig.apiToken}`;
+    const resp = await fetch(`${waConfig.apiUrl}/send`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        phone,
+        senderPhone: waConfig.senderPhone,
+        filename,
+        caption,
+        pdfBase64: pdfBuffer.toString('base64')
+      }),
+      signal: AbortSignal.timeout(25000)
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || json.ok === false) {
+      throw new Error(json.error || json.message || `Bridge send failed (${resp.status})`);
+    }
+    return { messageId: json.messageId || 'bridge_sent', provider: 'bridge' };
+  }
+
   throw new Error(`Unsupported WhatsApp provider: ${waConfig.provider}`);
 }
 
 app.get('/api/whatsapp/status', (req, res) => {
   const wa = getWhatsAppConfig();
-  const canCheckNumber = wa.enabled && ['greenapi', 'ultramsg', 'evolution'].includes(wa.provider);
+  const canCheckNumber = wa.enabled && ['greenapi', 'ultramsg', 'evolution', 'bridge'].includes(wa.provider);
   res.json({
     ok: true,
     configured: wa.enabled,
     provider: wa.provider,
+    senderPhone: wa.senderPhone,
     canCheckNumber,
     defaultCountryCode: wa.defaultCountryCode,
     messageTemplate: wa.messageTemplate
@@ -7655,11 +7712,12 @@ app.post('/api/whatsapp/send', async (req, res) => {
       ok: true,
       mode: 'gateway',
       provider: sendRes.provider,
+      senderPhone: wa.senderPhone,
       messageId: sendRes.messageId,
       filename: pdfResult.filename,
       formattedPhone: parsed.cleaned,
       displayPhone: parsed.display,
-      message: `PDF report (${pdfResult.filename}) sent via WhatsApp to ${parsed.display}`
+      message: `PDF report (${pdfResult.filename}) sent via WhatsApp (${wa.senderPhone}) to ${parsed.display}`
     });
   } catch (e) {
     recordAudit('SEND_WHATSAPP_PDF', { ...(req.body || {}), details: e.message }, 'FAILED', req);

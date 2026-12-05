@@ -2252,6 +2252,10 @@
 
           <div class="form-grid-2">
             <div class="form-group">
+              <label class="form-label" for="waSenderPhoneInput">Sender WhatsApp Number (From Clinic)</label>
+              <input type="text" id="waSenderPhoneInput" class="form-input" value="+94 75 577 6774" placeholder="+94 75 577 6774">
+            </div>
+            <div class="form-group">
               <label class="form-label" for="waProviderSelect">Gateway Provider</label>
               <select id="waProviderSelect" class="form-select">
                 <option value="none">None (Built-in WhatsApp Web / Share)</option>
@@ -2259,6 +2263,7 @@
                 <option value="ultramsg">UltraMsg (Checks WhatsApp + Sends PDF)</option>
                 <option value="evolution">Evolution API (Self-Hosted, Checks + Sends PDF)</option>
                 <option value="meta">Meta WhatsApp Cloud API (Official)</option>
+                <option value="bridge">Custom / Local WhatsApp Bridge</option>
               </select>
             </div>
             <div class="form-group">
@@ -2589,6 +2594,6 @@
   const _origStatObs = setInterval(mirrorStats, 2000);
 </script>
 
-<script src="/admin.js?v=20261205-wa1"></script>
+<script src="/admin.js?v=20261205-wa2"></script>
 </body>
 </html>
